@@ -267,6 +267,58 @@ it('reset link: a password longer than the server takes stops the form at it too
   expect(state.calls.ResetPassword).toBeUndefined()
 })
 
+it("reset link: the server's raised minimum is said at the field, which takes the focus, and the hint takes its number (#321)", async () => {
+  const ui = userEvent.setup()
+  const state = standaloneServer()
+  // The page read 10; the administrators raised it to 14 since.
+  server.use(
+    graphql.query('PasswordRequirements', () => HttpResponse.json({ data: { passwordRequirements: { minLength: 10, maxLength: 128 } } })),
+    graphql.mutation('ResetPassword', ({ variables }) => {
+      ;(state.calls.ResetPassword ??= []).push(variables)
+      return HttpResponse.json(gqlError('Too short.', 'VALIDATION_FAILED', 'password.tooShort', { min: 14 }))
+    }),
+  )
+  renderWithApollo(<App />, '/?resetToken=tok.en')
+
+  const password = await screen.findByLabelText('New password')
+  await waitFor(() => expect(password).toHaveAccessibleDescription('At least 10 characters.'))
+  await ui.type(password, 'twelve-chars')
+  await ui.type(screen.getByLabelText('Repeat the new password'), 'twelve-chars')
+  await ui.click(screen.getByRole('button', { name: 'Set password' }))
+
+  await waitFor(() => expect(password).toHaveFocus())
+  expect(password).toHaveAttribute('aria-invalid', 'true')
+  expect(password).toHaveAccessibleDescription(/^At least 14 characters\. .*The password must be at least 14 characters long\./)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(state.calls.ResetPassword).toHaveLength(1)
+})
+
+it('reset link: a ceiling the page could not load is said at the field when the server refuses a longer password (#321)', async () => {
+  const ui = userEvent.setup()
+  const state = standaloneServer()
+  server.use(
+    graphql.query('PasswordRequirements', () => HttpResponse.json(gqlError('The server failed.', 'INTERNAL'))),
+    graphql.mutation('ResetPassword', ({ variables }) => {
+      ;(state.calls.ResetPassword ??= []).push(variables)
+      return HttpResponse.json(gqlError('Too long.', 'VALIDATION_FAILED', 'password.tooLong', { max: 20 }))
+    }),
+  )
+  renderWithApollo(<App />, '/?resetToken=tok.en')
+
+  const password = await screen.findByLabelText('New password')
+  await ui.type(password, 'twenty-one-characters')
+  await ui.type(screen.getByLabelText('Repeat the new password'), 'twenty-one-characters')
+  await ui.click(screen.getByRole('button', { name: 'Set password' }))
+
+  await waitFor(() => expect(password).toHaveFocus())
+  expect(password).toHaveAccessibleDescription(/The password must be at most 20 characters long\./)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  // The field now knows the ceiling: the same password is stopped by its own check, and nothing more is sent.
+  await ui.click(screen.getByRole('button', { name: 'Set password' }))
+  expect(password).toHaveAccessibleDescription(/The password must be at most 20 characters long\./)
+  expect(state.calls.ResetPassword).toHaveLength(1)
+})
+
 it('reset link: says how strong the new password is in its description, and a weak one is still sent', async () => {
   const ui = userEvent.setup()
   const state = standaloneServer()
@@ -302,6 +354,33 @@ it('reset link: shows an invalid-link error from the server', async () => {
   await ui.click(screen.getByRole('button', { name: 'Set password' }))
 
   expect(await screen.findByRole('alert')).toHaveTextContent('invalid or has expired')
+})
+
+it("Change password: the server's raised minimum is said at the new password, not under the form (#321)", async () => {
+  const ui = userEvent.setup()
+  const state = standaloneServer()
+  state.current = user()
+  server.use(
+    graphql.mutation('ChangePassword', ({ variables }) => {
+      ;(state.calls.ChangePassword ??= []).push(variables)
+      return HttpResponse.json(gqlError('Too short.', 'VALIDATION_FAILED', 'password.tooShort', { min: 20 }))
+    }),
+  )
+  renderWithApollo(<App />, '/account')
+
+  await screen.findByRole('heading', { name: 'Change password' })
+  await ui.type(screen.getByLabelText('Current password'), 'old-password-1')
+  const next = screen.getByLabelText('New password')
+  await ui.type(next, 'new-password-123')
+  await ui.type(screen.getByLabelText('Repeat the new password'), 'new-password-123')
+  await ui.click(screen.getByRole('button', { name: 'Update password' }))
+
+  await waitFor(() => expect(next).toHaveFocus())
+  expect(next).toHaveAttribute('aria-invalid', 'true')
+  expect(next).toHaveAccessibleDescription(/^At least 20 characters\. .*The password must be at least 20 characters long\./)
+  expect(screen.getByLabelText('Current password')).not.toHaveAttribute('aria-invalid', 'true')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(state.calls.ChangePassword).toHaveLength(1)
 })
 
 it('signed-in users can change their password', async () => {

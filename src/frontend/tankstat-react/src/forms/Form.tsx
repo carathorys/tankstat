@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, type FormEvent, type FormHTMLAttributes, type ReactNode, type Ref } from 'react'
 import { useErrorText } from '../i18n/errors.ts'
-import { FormContext, type FieldHandle, type FormRegistry } from './formContext.ts'
-import { fieldsOf } from './refusals.ts'
+import { FormContext, type FieldHandle, type FieldRefusal, type FormRegistry } from './formContext.ts'
+import { fieldsOf, refusalOf } from './refusals.ts'
 
 /**
  * A form that checks its Fields the way the browser does (required, e-mail, each Field's own checks) before `onSubmit` runs: a bad field
@@ -28,7 +28,7 @@ export function Form({
   const handleOf = (name: string) => [...handles.current!].find(([control]) => control.getAttribute('name') === name)?.[1]
   // The first of the fields the refusal may be about that this form holds (a form without any keeps it under the form).
   const field = fieldsOf(refusal).find((name) => handleOf(name) !== undefined)
-  const said = field === undefined ? undefined : errorText(refusal)
+  const said: FieldRefusal | undefined = field === undefined ? undefined : { text: errorText(refusal), args: refusalOf(refusal)?.args ?? {}, token: refusal }
   const registry = useMemo<FormRegistry>(
     () => ({
       register: (control, handle) => {

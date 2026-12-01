@@ -128,7 +128,7 @@ export function Field({
     : shown === 'valueMissing' ? (required ? t('forms.required', { field: label }) : null)
     : shown === 'typeMismatch' ? (typeMismatch ?? null)
     : shown.custom
-  const error = own ?? refusal ?? form?.refusalFor(name) ?? null
+  const error = own ?? refusal ?? form?.refusalFor(name)?.text ?? null
   const describedBy = messages.length > 0 ? [...messages].sort((a, b) => a.slot - b.slot || a.seq - b.seq).map((m) => m.id).join(' ') : undefined
 
   const value = useMemo(
