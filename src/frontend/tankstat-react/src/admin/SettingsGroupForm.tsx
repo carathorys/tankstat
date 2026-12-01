@@ -39,6 +39,8 @@ import { useSettingLabel, useUnusedText } from './useUnusedText.ts'
 type Setting = SystemSettingFieldsFragment
 
 const MODE_KEY = 'Auth:Mode'
+/** No setting changed since a refused save. */
+const NO_KEYS: ReadonlySet<string> = new Set()
 
 /**
  * One group of system settings as a form: the settings the environment holds are shown read-only with their variable, the others are
@@ -103,6 +105,10 @@ export function SettingsGroupForm({
   const focusers = useRef(new Map<string, { focus: () => void }>())
   const [confirmMode, setConfirmMode] = useState(false)
   const problems = problemsOf(error)
+  // The settings changed since the last refused save (#321): their problem is no longer said at them, until the next refused save says it
+  // again. A text, number or secret field hides it itself as soon as it is typed in; a choice has no typing, so its change is the cue.
+  const [changedSince, setChangedSince] = useState<{ error: unknown; keys: ReadonlySet<string> }>({ error: undefined, keys: new Set() })
+  const changed = changedSince.error === error ? changedSince.keys : NO_KEYS
 
   // Saving turns the button off, so the focus it had (or that the mode's confirmation gives back to it as it closes) is lost. After a
   // refusal, once the confirmation is gone, it returns there, unless it went somewhere else meanwhile.
@@ -183,12 +189,15 @@ export function SettingsGroupForm({
               reason={reasonOf(s, section)}
               required={required.includes(s.key)}
               missing={missing.has(s.key)}
-              problem={problemAt.get(s.key)}
+              problem={changed.has(s.key) || !problemAt.has(s.key) ? undefined : { text: problemAt.get(s.key)!, token: error }}
               selectRef={(handle) => {
                 if (handle) focusers.current.set(s.key, handle)
                 else focusers.current.delete(s.key)
               }}
-              onChange={(value) => set(s.key, value)}
+              onChange={(value) => {
+                set(s.key, value)
+                if (problemAt.has(s.key) && !changed.has(s.key)) setChangedSince({ error, keys: new Set([...changed, s.key]) })
+              }}
               onClear={(removed) => clear(s.key, removed)}
             />
           ))}
@@ -441,7 +450,7 @@ function SettingControl({
   reason: string | null
   required: boolean
   missing: boolean
-  problem: string | undefined
+  problem: { text: string; token: unknown } | undefined
   selectRef: Ref<{ focus: () => void }>
   onChange: (value: string) => void
   onClear: (clear: boolean) => void
@@ -498,7 +507,7 @@ function Control({
   required: boolean
   missing: boolean
   /** What the server refused about the value at the last save, said at the control. */
-  problem: string | undefined
+  problem: { text: string; token: unknown } | undefined
   selectRef: Ref<{ focus: () => void }>
   onChange: (value: string) => void
   onClear: (clear: boolean) => void
@@ -534,7 +543,7 @@ function Control({
           disabled={unused}
           onChange={onChange}
           options={options}
-          error={missing ? t('systemSettings.choiceRequired') : problem}
+          error={missing ? t('systemSettings.choiceRequired') : problem?.text}
           selectRef={selectRef}
         />
       )

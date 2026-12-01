@@ -2,11 +2,14 @@ import { render, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { useState } from 'react'
 import { CombinedGraphQLErrors } from '@apollo/client/errors'
+import { ApolloProvider } from '@apollo/client/react'
 import { expect, it, vi } from 'vitest'
 import { Field, FieldMessage } from '../../src/forms/Field.tsx'
 import { FieldDate } from '../../src/forms/FieldDate.tsx'
 import { FieldInput } from '../../src/forms/FieldInput.tsx'
 import { Form } from '../../src/forms/Form.tsx'
+import { NewPasswordFields } from '../../src/forms/NewPasswordFields.tsx'
+import { createApolloClient } from '../../src/apolloClient.ts'
 import { ErrorMessage } from '../../src/messages.tsx'
 import { ThemeRoot } from '../../src/theme/ThemeRoot.tsx'
 import { dateSection, dateValue, findDateField, typeDate } from '../support/dates.ts'
@@ -244,6 +247,83 @@ it('a refusal of the server about one field (a required value) is said at that f
   expect(title).toHaveAttribute('aria-invalid', 'true')
   await waitFor(() => expect(title).toHaveFocus())
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it('a refusal at a field goes as soon as that field is typed in, not another; leaving it checks it; the next refusal is said again (#321)', async () => {
+  const refused = () =>
+    new CombinedGraphQLErrors({ errors: [{ message: 'Too short.', extensions: { code: 'VALIDATION_FAILED', key: 'password.tooShort', args: { min: 14 } } }] })
+  // The page's minimum is 10 (given, so nothing is asked); the server's is 14 by now.
+  const client = createApolloClient('http://localhost/graphql')
+  const form = (error?: unknown) => (
+    <ApolloProvider client={client}>
+      <ThemeRoot>
+        <Form onSubmit={(e) => e.preventDefault()} refusal={error}>
+          <Field name="email" label="E-mail">
+            <FieldInput />
+          </Field>
+          <NewPasswordFields name="password" label="New password" repeatLabel="Repeat the new password" minLength={10} />
+          {error !== undefined && <ErrorMessage error={error} />}
+        </Form>
+      </ThemeRoot>
+    </ApolloProvider>
+  )
+  const ui = userEvent.setup()
+  const { rerender } = render(form())
+  const password = screen.getByLabelText('New password')
+  await ui.type(password, 'twelve-chars')
+  const first = refused()
+  rerender(form(first)) // the server's answer to the submit
+
+  await waitFor(() => expect(password).toHaveFocus())
+  expect(password).toHaveAccessibleDescription(/The password must be at least 14 characters long\./)
+
+  // Typing in another field leaves it.
+  await ui.type(screen.getByRole('textbox', { name: 'E-mail' }), 'a')
+  expect(password).toHaveAccessibleDescription(/The password must be at least 14 characters long\./)
+  expect(password).toHaveAttribute('aria-invalid', 'true')
+
+  // Typing in this field takes it away, and nothing comes back under the form.
+  await ui.type(password, 'x')
+  expect(password).not.toHaveAccessibleDescription(/must be at least/)
+  expect(password).not.toHaveAttribute('aria-invalid', 'true')
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+
+  // Leaving it runs its own check, now at the server's minimum.
+  await ui.tab()
+  expect(password).toHaveAccessibleDescription(/The password must be at least 14 characters long\./)
+
+  // The form's own submit leaves the refusal behind (the submit clears it), then the next refusal, in the same words, is said and focused again.
+  rerender(form())
+  await ui.clear(password)
+  await ui.type(password, 'fourteen-chars')
+  await ui.tab()
+  expect(password).not.toHaveAttribute('aria-invalid', 'true')
+  rerender(form(refused()))
+  await waitFor(() => expect(password).toHaveFocus())
+  expect(password).toHaveAttribute('aria-invalid', 'true')
+  expect(password).toHaveAccessibleDescription(/The password must be at least 14 characters long\./)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
+it("a refusal a caller hands its field goes on typing too, and comes again with the next answer in the same words (#321)", async () => {
+  const field = (refusal?: { text: string; token: unknown }) => (
+    <ThemeRoot>
+      <Form onSubmit={(e) => e.preventDefault()}>
+        <Field name="secret" label="Passphrase" refusal={refusal}>
+          <FieldInput />
+        </Field>
+      </Form>
+    </ThemeRoot>
+  )
+  const ui = userEvent.setup()
+  const { rerender } = render(field({ text: 'That is not the right key.', token: {} }))
+  const input = screen.getByRole('textbox', { name: 'Passphrase' })
+  expect(input).toHaveAccessibleDescription('That is not the right key.')
+  await ui.type(input, 'again')
+  expect(input).not.toHaveAccessibleDescription('That is not the right key.')
+  rerender(field({ text: 'That is not the right key.', token: {} })) // the next try's answer
+  expect(input).toHaveAccessibleDescription('That is not the right key.')
+  expect(input).toHaveAttribute('aria-invalid', 'true')
 })
 
 it('a server busy with a run (#335) is said under the form in the settled words, and the form stays as it is', () => {

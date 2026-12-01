@@ -27,7 +27,9 @@ function problemOf(control: Control, custom: string | null, customFirst: boolean
  * One labelled control of a form: the label above it, an optional always-visible hint, `extra` notes (e.g. what a photo showed) and the
  * error message, all linked to the control (aria-describedby, in that order). `children` is the control (FieldInput, FieldDate, ...).
  * A missing value and `invalid` (a check on the typed value) block the form; their messages show after a submit or a finished edit (the
- * native change event) and hide while the user types.
+ * native change event) and hide while the user types. A refusal of the server said here (the form's, `refusals.ts`, or the `refusal` the
+ * caller hands) goes as soon as the user types in this field, #321, and stays away until another refusal comes (another `token`, even with
+ * the same words); typing in another field leaves it.
  */
 export function Field({
   name,
@@ -52,8 +54,12 @@ export function Field({
   typeMismatch?: string
   /** More under the hint, inside the field (its FieldMessages are linked to the control too), e.g. what a photo showed. */
   extra?: ReactNode
-  /** What the server refused about the value the form sent, said here (after the field's own check) until the form takes it back. */
-  refusal?: string
+  /**
+   * What the server refused about the value the form sent, said here (after the field's own check) until the form takes it back or the user
+   * types in the field. `token` tells one refusal from the next (the submit's error, or the answer it came with): typing hides this one
+   * only, so a second refusal in the same words is said again.
+   */
+  refusal?: { text: string; token: unknown }
   children: ReactNode
 }) {
   const { t } = useTranslation()
@@ -64,6 +70,8 @@ export function Field({
   const [isComposite, setComposite] = useState(false)
   const compositeControl = useRef<CompositeControl | null>(null)
   const [shown, setShown] = useState<Problem | null>(null)
+  // The refusal the user typed over since it came (its token): hidden until another one comes.
+  const [typedOver, setTypedOver] = useState<{ token: unknown } | null>(null)
   const [messages, setMessages] = useState<{ id: string; slot: number; seq: number }[]>([])
   const seq = useRef(0)
 
@@ -73,11 +81,15 @@ export function Field({
     return problemOf(control, own ?? (invalid && invalid.test(control.value) ? invalid.message : null), own !== null)
   }, [control, invalid])
   const latest = useRef(check)
+  const formRefusal = form?.refusalFor(name)
+  const refused = refusal ?? (formRefusal ? { text: formRefusal.text, token: formRefusal.token } : undefined)
+  const latestRefusal = useRef(refused)
 
   // After every render the custom validity is current: a photo or the other amounts change values without any event. A message that was
   // shown goes once the value is put right that way too: the field is told as the native control would, by a finished edit (`change`).
   useLayoutEffect(() => {
     latest.current = check
+    latestRefusal.current = refused
     if (check() === null && shown !== null) control?.dispatchEvent(new Event('change'))
   })
 
@@ -89,7 +101,12 @@ export function Field({
       setShown(latest.current())
     }
     const onChange = () => setShown(latest.current())
-    const onInput = () => setShown(null)
+    const onInput = () => {
+      setShown(null)
+      // Typing in the field takes the server's refusal away too, until another one comes (decisions 3 and 6 on #321).
+      const now = latestRefusal.current
+      if (now) setTypedOver({ token: now.token })
+    }
     control.addEventListener('invalid', onInvalid)
     control.addEventListener('change', onChange)
     control.addEventListener('input', onInput)
@@ -128,7 +145,8 @@ export function Field({
     : shown === 'valueMissing' ? (required ? t('forms.required', { field: label }) : null)
     : shown === 'typeMismatch' ? (typeMismatch ?? null)
     : shown.custom
-  const error = own ?? refusal ?? form?.refusalFor(name)?.text ?? null
+  const refusalText = refused && !(typedOver && typedOver.token === refused.token) ? refused.text : null
+  const error = own ?? refusalText
   const describedBy = messages.length > 0 ? [...messages].sort((a, b) => a.slot - b.slot || a.seq - b.seq).map((m) => m.id).join(' ') : undefined
 
   const value = useMemo(

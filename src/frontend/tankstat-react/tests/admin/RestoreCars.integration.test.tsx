@@ -199,6 +199,24 @@ it('an encrypted restore point takes its passphrase or its identity, as many tri
   ])
 })
 
+it('a wrong key is said at the field until it is typed in, and the next wrong key says it again (#321)', async () => {
+  let tries = 0
+  const { ui } = setup({ opened: file('NEEDS_KEY'), keyed: () => (++tries < 3 ? file('NEEDS_KEY', { wrongKey: true }) : file('OPENED')) })
+
+  const secret = await screen.findByLabelText('Passphrase', { selector: 'input[name="secret"]' })
+  await ui.type(secret, 'wrong one')
+  await ui.click(screen.getByRole('button', { name: 'Open the backup' }))
+  await waitFor(() => expect(secret).toHaveAccessibleDescription(/does not open this backup/))
+
+  await ui.type(secret, '!')
+  expect(secret).not.toHaveAccessibleDescription(/does not open this backup/)
+  expect(secret).not.toHaveAttribute('aria-invalid', 'true')
+
+  await ui.click(screen.getByRole('button', { name: 'Open the backup' }))
+  await waitFor(() => expect(secret).toHaveAccessibleDescription(/does not open this backup/))
+  expect(secret).toHaveAttribute('aria-invalid', 'true')
+})
+
 it("a Replace all on another person's car names its owner in the typed confirmation", async () => {
   renderWithApollo(
     <RestoreMode.Provider value>
