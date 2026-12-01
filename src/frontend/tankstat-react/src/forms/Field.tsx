@@ -105,7 +105,7 @@ export function Field({
       setShown(null)
       // Typing in the field takes the server's refusal away too, until another one comes (decisions 3 and 6 on #321).
       const now = latestRefusal.current
-      if (now) setTypedOver({ token: now.token })
+      if (now) setTypedOver((before) => (before?.token === now.token ? before : { token: now.token }))
     }
     control.addEventListener('invalid', onInvalid)
     control.addEventListener('change', onChange)

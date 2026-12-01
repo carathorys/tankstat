@@ -728,6 +728,21 @@ it("says the server's minimum at the field when it refuses a passphrase the page
   expect(calls.PrepareBackupEncryption[1]).toEqual({ passphrase: 'twenty-five-letters-long!', passphraseConfirmation: 'twenty-five-letters-long!' })
 })
 
+it('a refused key set leaves nothing that holds the dialog open: Escape closes it (#321)', async () => {
+  backupsServer() // the page says 12, the server's minimum is 20 by now
+  const ui = await openBackups()
+  await ui.click(screen.getByRole('button', { name: 'Make a key set…' }))
+  const dialog = await screen.findByRole('dialog', { name: 'A key set for encrypted backups' })
+  const field = within(dialog).getByLabelText(/^Passphrase \(optional\)/)
+  await ui.type(field, 'fifteen-letters')
+  await ui.type(within(dialog).getByLabelText('Repeat the passphrase'), 'fifteen-letters')
+  await ui.click(within(dialog).getByRole('button', { name: 'Make the keys' }))
+  await waitFor(() => expect(field).toHaveFocus())
+
+  await ui.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+})
+
 it('saves a new key set into the server settings when asked, and the page then says which key it encrypts for', async () => {
   const { calls } = backupsServer()
   const ui = await openBackups()
