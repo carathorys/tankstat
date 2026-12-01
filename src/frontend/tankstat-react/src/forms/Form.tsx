@@ -1,13 +1,14 @@
 import { useEffect, useMemo, useRef, type FormEvent, type FormHTMLAttributes, type ReactNode, type Ref } from 'react'
 import { useErrorText } from '../i18n/errors.ts'
 import { FormContext, type FieldHandle, type FormRegistry } from './formContext.ts'
-import { fieldOf } from './refusals.ts'
+import { fieldsOf } from './refusals.ts'
 
 /**
  * A form that checks its Fields the way the browser does (required, e-mail, each Field's own checks) before `onSubmit` runs: a bad field
  * shows its message, the first one takes the focus, and nothing is sent. The browser's own bubbles never show (`noValidate`). `refusal`:
- * what the server answered the last submit with; when it is about one field (a required value, `refusals.ts`), that field says it and takes
- * the focus, and an `ErrorMessage` of the same error inside the form says nothing.
+ * what the server answered the last submit with; when it is about one field the form holds (a check the page makes too, whose limit the
+ * server may have moved: `refusals.ts`), that field says it and takes the focus, and an `ErrorMessage` of the same error inside the form
+ * says nothing.
  */
 export function Form({
   onSubmit,
@@ -24,9 +25,10 @@ export function Form({
   const errorText = useErrorText()
   const handles = useRef<Map<Element, FieldHandle>>(null)
   handles.current ??= new Map()
-  const field = fieldOf(refusal)
-  const said = field === undefined ? undefined : errorText(refusal)
   const handleOf = (name: string) => [...handles.current!].find(([control]) => control.getAttribute('name') === name)?.[1]
+  // The first of the fields the refusal may be about that this form holds (a form without any keeps it under the form).
+  const field = fieldsOf(refusal).find((name) => handleOf(name) !== undefined)
+  const said = field === undefined ? undefined : errorText(refusal)
   const registry = useMemo<FormRegistry>(
     () => ({
       register: (control, handle) => {
