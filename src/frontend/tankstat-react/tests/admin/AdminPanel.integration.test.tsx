@@ -263,6 +263,30 @@ it('offers setting a password only when the server allows it', async () => {
   expect(calls.SetUserPassword).toEqual([{ userId: 'u2', newPassword: 'brand-new-pass-1', newPasswordConfirmation: 'brand-new-pass-1' }])
 })
 
+it("Set password: the server's raised minimum is said at the new password, with the hint's number raised (#321)", async () => {
+  const ui = userEvent.setup()
+  const calls = adminServer({ canSetUserPasswords: true })
+  server.use(
+    graphql.mutation('SetUserPassword', ({ variables }) => {
+      ;(calls.SetUserPassword ??= []).push(variables)
+      return HttpResponse.json(gqlError('Too short.', 'VALIDATION_FAILED', 'password.tooShort', { min: 18 }))
+    }),
+  )
+  renderWithApollo(<App />, '/admin/people')
+  await ui.click(await (await panel()).findByRole('button', { name: 'Set password for Bob' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Set password for Bob' })
+  const password = within(dialog).getByLabelText('New password')
+  await ui.type(password, 'brand-new-pass-1')
+  await ui.type(within(dialog).getByLabelText('Repeat the new password'), 'brand-new-pass-1')
+  await ui.click(within(dialog).getByRole('button', { name: 'Set password' }))
+
+  await waitFor(() => expect(password).toHaveFocus())
+  expect(password).toHaveAttribute('aria-invalid', 'true')
+  expect(password).toHaveAccessibleDescription(/^At least 18 characters\. .*The password must be at least 18 characters long\./)
+  expect(within(dialog).queryByRole('alert')).not.toBeInTheDocument()
+  expect(calls.SetUserPassword).toHaveLength(1)
+})
+
 it('deletes a user and moves their data to another user', async () => {
   const ui = userEvent.setup()
   const calls = adminServer()

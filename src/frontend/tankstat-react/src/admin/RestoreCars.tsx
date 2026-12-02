@@ -301,7 +301,7 @@ function KeyStep({
             required
             label={key === 'passphrase' ? t('admin.backups.passphrase') : t('admin.backups.identity')}
             hint={key === 'passphrase' ? t('admin.backups.passphraseHint') : t('admin.backups.identityHint')}
-            refusal={status.wrongKey ? errorText(new ApiError('backup.wrongKey', {}, '', 400)) : undefined}
+            refusal={status.wrongKey ? { text: errorText(new ApiError('backup.wrongKey', {}, '', 400)), token: status } : undefined}
           >
             <PasswordInput autoComplete="off" disabled={busy} showLabel={key === 'passphrase' ? t('forms.password.showPassphrase') : t('forms.password.showSecret')} />
           </Field>

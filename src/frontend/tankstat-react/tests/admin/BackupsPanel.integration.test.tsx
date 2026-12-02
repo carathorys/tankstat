@@ -690,21 +690,56 @@ it('takes a passphrase of only spaces as none: no check stops it, and one is mad
   expect(calls.PrepareBackupEncryption).toEqual([{ passphrase: null, passphraseConfirmation: null }])
 })
 
-it("says the server's minimum when it refuses a passphrase the page let through, and the dialog closes after it", async () => {
+it("says the server's minimum at the field when it refuses a passphrase the page let through, and the field then checks by it (#321)", async () => {
   const { calls } = backupsServer() // the page says 12, the server's minimum is 20 by now
   const ui = await openBackups()
   await ui.click(screen.getByRole('button', { name: 'Make a key set…' }))
   const dialog = await screen.findByRole('dialog', { name: 'A key set for encrypted backups' })
-  await ui.type(within(dialog).getByLabelText(/^Passphrase \(optional\)/), 'fifteen-letters')
-  await ui.type(within(dialog).getByLabelText('Repeat the passphrase'), 'fifteen-letters')
+  const field = within(dialog).getByLabelText(/^Passphrase \(optional\)/)
+  const repeat = within(dialog).getByLabelText('Repeat the passphrase')
+  await ui.type(field, 'fifteen-letters')
+  await ui.type(repeat, 'fifteen-letters')
   await ui.click(within(dialog).getByRole('button', { name: 'Make the keys' }))
 
-  expect(await within(dialog).findByText('A passphrase has at least 20 characters.')).toBeInTheDocument()
+  // Said at the field, which takes the focus and is invalid; its hint now names the server's minimum; nothing under the form.
+  await waitFor(() => expect(field).toHaveFocus())
+  expect(field).toHaveAttribute('aria-invalid', 'true')
+  expect(field).toHaveAccessibleDescription(/^At least 20 characters\. .*A passphrase has at least 20 characters\./)
+  expect(within(dialog).queryAllByRole('alert').map((a) => a.textContent)).not.toContainEqual(expect.stringMatching(/at least 20/)) // only the dialog's own warning
   expect(calls.PrepareBackupEncryption).toEqual([{ passphrase: 'fifteen-letters', passphraseConfirmation: 'fifteen-letters' }])
-  // The busy button lost the focus to the page, as browsers do (the focus fixup rule; jsdom since 31): the dialog's focus trap takes it back
-  // within 50 ms, and only from there does Escape reach the dialog.
-  await waitFor(() => expect(document.body).not.toHaveFocus())
-  await ui.keyboard('{Escape}') // a refusal leaves nothing shown once, so nothing holds the dialog open
+
+  // A value still under it is stopped by the field itself: nothing is sent.
+  await ui.clear(field)
+  await ui.type(field, 'sixteen-letters!')
+  await ui.clear(repeat)
+  await ui.type(repeat, 'sixteen-letters!')
+  await ui.click(within(dialog).getByRole('button', { name: 'Make the keys' }))
+  expect(field).toHaveFocus()
+  expect(field).toHaveAccessibleDescription(/A passphrase has at least 20 characters\./)
+  expect(calls.PrepareBackupEncryption).toHaveLength(1)
+
+  // One long enough goes through.
+  await ui.clear(field)
+  await ui.type(field, 'twenty-five-letters-long!')
+  await ui.clear(repeat)
+  await ui.type(repeat, 'twenty-five-letters-long!')
+  await ui.click(within(dialog).getByRole('button', { name: 'Make the keys' }))
+  await waitFor(() => expect(calls.PrepareBackupEncryption).toHaveLength(2))
+  expect(calls.PrepareBackupEncryption[1]).toEqual({ passphrase: 'twenty-five-letters-long!', passphraseConfirmation: 'twenty-five-letters-long!' })
+})
+
+it('a refused key set leaves nothing that holds the dialog open: Escape closes it (#321)', async () => {
+  backupsServer() // the page says 12, the server's minimum is 20 by now
+  const ui = await openBackups()
+  await ui.click(screen.getByRole('button', { name: 'Make a key set…' }))
+  const dialog = await screen.findByRole('dialog', { name: 'A key set for encrypted backups' })
+  const field = within(dialog).getByLabelText(/^Passphrase \(optional\)/)
+  await ui.type(field, 'fifteen-letters')
+  await ui.type(within(dialog).getByLabelText('Repeat the passphrase'), 'fifteen-letters')
+  await ui.click(within(dialog).getByRole('button', { name: 'Make the keys' }))
+  await waitFor(() => expect(field).toHaveFocus())
+
+  await ui.keyboard('{Escape}')
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 })
 

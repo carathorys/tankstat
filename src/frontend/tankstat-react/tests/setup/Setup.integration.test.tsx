@@ -333,6 +333,41 @@ it('a sign-in mode chosen in the wizard is saved with the code, and the last ste
   expect(state.mode).toBe('STANDALONE')
 })
 
+it("the first administrator's password: the server's raised minimum is said at the field, and nothing is made (#321)", async () => {
+  const ui = userEvent.setup()
+  const state = waitingServer('NONE')
+  server.use(
+    graphql.mutation('SetupFinish', ({ variables }) => {
+      ;(state.calls.SetupFinish ??= []).push(variables.input)
+      return HttpResponse.json(gqlError('Too short.', 'VALIDATION_FAILED', 'password.tooShort', { min: 24 }))
+    }),
+  )
+  renderWithApollo(<App />)
+
+  await enterCode(ui)
+  await ui.click(await screen.findByRole('button', { name: 'Start the wizard' }))
+  await stepAt('Sign-in')
+  await ui.click(screen.getByRole('combobox', { name: /^Sign-in mode/ }))
+  await ui.click(screen.getByRole('option', { name: 'Local accounts (Standalone)' }))
+  await ui.click(screen.getByRole('button', { name: 'Next' }))
+  await stepAt('E-mail')
+  await ui.click(screen.getByRole('button', { name: 'Skip' }))
+  await stepAt('Defaults')
+  await ui.click(screen.getByRole('button', { name: 'Next' }))
+  const last = screen.getByRole('region', { name: 'Finish' })
+  await ui.type(within(last).getByRole('textbox', { name: /^E-mail/ }), 'root@example.com')
+  const password = within(last).getByLabelText(/^Password/)
+  await ui.type(password, 'initial-password-1')
+  await ui.type(within(last).getByLabelText(/^Repeat the password/), 'initial-password-1')
+  await ui.click(within(last).getByRole('button', { name: 'Create the administrator' }))
+
+  await waitFor(() => expect(password).toHaveFocus())
+  expect(password).toHaveAttribute('aria-invalid', 'true')
+  expect(password).toHaveAccessibleDescription(/^At least 24 characters\. .*The password must be at least 24 characters long\./)
+  expect(within(last).queryByRole('alert')).not.toBeInTheDocument()
+  expect(state.calls.SetupFinish).toHaveLength(1)
+})
+
 it('with sign-in off, a device that loses the server shows its own data, not a setup page that needs the server', async () => {
   waitingServer('NONE')
   renderWithApollo(<App />)

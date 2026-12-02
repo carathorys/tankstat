@@ -312,6 +312,96 @@ it('a problem of a setting of the group is said at its field, not under the form
   expect(auth.queryByRole('alert')).not.toBeInTheDocument() // said once, at the field
 })
 
+it("a setting's problem goes once its field is typed in, the focus stays there, and the next refused save says it again (#321)", async () => {
+  const ui = userEvent.setup()
+  settingsServer()
+  const urlProblem = 'Auth:PublicUrl is required when Smtp is configured (it is used in e-mailed links).'
+  const minProblem = 'Auth:Standalone:PasswordMinLength must be between 8 and 128.'
+  let saves = 0
+  server.use(
+    graphql.mutation('UpdateSystemSettings', () => {
+      saves++
+      return HttpResponse.json(gqlError('The settings cannot be used as they are.', 'VALIDATION_FAILED', 'settings.invalid', { problems: [urlProblem, minProblem] }))
+    }),
+  )
+  renderWithApollo(<App />, '/admin/settings')
+
+  const auth = await group('Sign-in')
+  const url = auth.getByRole('textbox', { name: /^Public address/ })
+  const min = auth.getByRole('textbox', { name: /^Minimum password length/ })
+  await ui.click(auth.getByLabelText(/^Administrators may set passwords/))
+  await ui.click(auth.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(url).toHaveFocus())
+  expect(url).toHaveAccessibleDescription(expect.stringContaining(urlProblem))
+  expect(min).toHaveAccessibleDescription(expect.stringContaining(minProblem))
+
+  // Typing in the first takes its problem away, and only its; the focus stays where the person types.
+  await ui.type(url, 'https://tankstat.example')
+  expect(url).not.toHaveAccessibleDescription(expect.stringContaining(urlProblem))
+  expect(url).not.toHaveAttribute('aria-invalid', 'true')
+  expect(url).toHaveFocus()
+  expect(min).toHaveAccessibleDescription(expect.stringContaining(minProblem))
+  expect(auth.queryByRole('alert')).not.toBeInTheDocument() // nothing moved under the form
+
+  // The next refused save, in the same words, says both again.
+  await ui.click(auth.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(saves).toBe(2))
+  await waitFor(() => expect(url).toHaveAccessibleDescription(expect.stringContaining(urlProblem)))
+  expect(url).toHaveAttribute('aria-invalid', 'true')
+  expect(min).toHaveAccessibleDescription(expect.stringContaining(minProblem))
+})
+
+it("a choice's problem goes once another value is chosen, and the next refused save says it again (#321)", async () => {
+  const ui = userEvent.setup()
+  settingsServer()
+  const problem = 'Logging:LogLevel:Default cannot be Trace while telemetry is off.'
+  server.use(
+    graphql.mutation('UpdateSystemSettings', () =>
+      HttpResponse.json(gqlError('The settings cannot be used as they are.', 'VALIDATION_FAILED', 'settings.invalid', { problems: [problem] })),
+    ),
+  )
+  renderWithApollo(<App />, '/admin/settings')
+
+  const logging = await group('Logging')
+  const level = logging.getByRole('combobox', { name: 'Everything else' })
+  await ui.click(level)
+  await ui.click(await screen.findByRole('option', { name: 'Trace' }))
+  await ui.click(logging.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(level).toHaveAccessibleDescription(expect.stringContaining(problem)))
+
+  await ui.click(level)
+  await ui.click(await screen.findByRole('option', { name: 'Debug' }))
+  expect(level).not.toHaveAccessibleDescription(expect.stringContaining(problem))
+  expect(logging.queryByRole('alert')).not.toBeInTheDocument()
+
+  await ui.click(logging.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(level).toHaveAccessibleDescription(expect.stringContaining(problem)))
+})
+
+it("a stored secret's problem goes once Remove the stored value is ticked, which takes the field out of use (#321)", async () => {
+  const ui = userEvent.setup()
+  const before = fixture({ mode: 'Oidc' }) // the OIDC secret is used only then
+  before.groups[0].settings[3] = setting({ key: 'Auth:Oidc:ClientSecret', kind: 'SECRET', isSecret: true, isSet: true, source: 'FILE' })
+  settingsServer(before)
+  const problem = 'Auth:Oidc:ClientSecret is not accepted by the provider.'
+  server.use(
+    graphql.mutation('UpdateSystemSettings', () =>
+      HttpResponse.json(gqlError('The settings cannot be used as they are.', 'VALIDATION_FAILED', 'settings.invalid', { problems: [problem] })),
+    ),
+  )
+  renderWithApollo(<App />, '/admin/settings')
+
+  const auth = await group('Sign-in')
+  const secret = auth.getByLabelText('OIDC client secret')
+  await ui.type(secret, 'zzzz-new')
+  await ui.click(auth.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(secret).toHaveAccessibleDescription(expect.stringContaining(problem)))
+
+  await ui.click(auth.getByRole('checkbox', { name: 'Remove the stored value' }))
+  expect(secret).not.toHaveAccessibleDescription(expect.stringContaining(problem))
+  expect(secret).not.toHaveAttribute('aria-invalid', 'true')
+})
+
 it('changing the sign-in mode asks once more and says the way back', async () => {
   const ui = userEvent.setup()
   const calls = settingsServer(fixture({ modeEditable: true }))
