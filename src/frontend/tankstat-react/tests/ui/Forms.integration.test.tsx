@@ -325,6 +325,37 @@ it('a refusal at a field goes as soon as that field is typed in, not another; le
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
+it('a refusal at a date field goes once a day is typed in it, and stays for a day set without typing (#321)', async () => {
+  const refused = new CombinedGraphQLErrors({ errors: [{ message: 'Dates.', extensions: { code: 'VALIDATION_FAILED', key: 'chart.datesRequired', args: {} } }] })
+  function Demo() {
+    const [day, setDay] = useState('')
+    return (
+      <ThemeRoot instant>
+        <Form onSubmit={(e) => e.preventDefault()} refusal={refused}>
+          <Field name="from" label="From">
+            <FieldDate value={day} onChange={setDay} />
+          </Field>
+          <button type="button" onClick={() => setDay('2026-09-01')}>
+            Read a photo
+          </button>
+        </Form>
+      </ThemeRoot>
+    )
+  }
+  render(<Demo />)
+  const ui = userEvent.setup()
+  const from = await findDateField('From')
+  const refusal = 'Choose the first and the last day of the period.'
+  await waitFor(() => expect(from).toHaveAccessibleDescription(expect.stringContaining(refusal)))
+
+  // A day set from outside (a photo's reading) is no typing: the refusal stays until the next try.
+  await ui.click(screen.getByRole('button', { name: 'Read a photo' }))
+  expect(from).toHaveAccessibleDescription(expect.stringContaining(refusal))
+
+  await typeDate(ui, from, '2026-09-20')
+  expect(from).not.toHaveAccessibleDescription(expect.stringContaining(refusal))
+})
+
 it("a refusal a caller hands its field goes on typing too, and comes again with the next answer in the same words (#321)", async () => {
   const field = (refusal?: { text: string; token: unknown }) => (
     <ThemeRoot>

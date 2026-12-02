@@ -78,6 +78,9 @@ export function FieldDate({
           describedBy={field.describedBy}
           invalid={field.invalid}
           onChange={(next) => {
+            // The person typed or picked a day (the picker reports nothing for a day handed in from outside, a photo's reading): typing, as
+            // a native input's `input` event says it, so the field takes a refusal of the server away as a text field does (#321).
+            hidden.current?.dispatchEvent(new Event('input', { bubbles: true }))
             if (value === undefined) setOwn(next)
             onChange?.(next)
           }}
