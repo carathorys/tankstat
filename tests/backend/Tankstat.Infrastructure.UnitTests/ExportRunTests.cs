@@ -183,10 +183,10 @@ public sealed partial class BackupImportRunTests
         held.FailOnRelease = "Zzcanary: Golf went wrong";
         held.Release.Set();
         bool Settled() => files.Records().SingleOrDefault(r => r.Id == first.Id)?.State != ExportState.Ready
-            || here.Log.AtLeast(LogLevel.Warning).Any(e => e.Category == typeof(ExportRunner).FullName);
+            || here.Log.From<ExportRunner>().Any(e => e.Level >= LogLevel.Warning);
         for (var i = 0; i < 250 && !Settled(); i++) await Task.Delay(20);
         Assert.Equal(ExportState.Ready, files.Records().Single(r => r.Id == first.Id).State);
-        Assert.Equal("InvalidOperationException", Assert.Single(here.Log.AtLeast(LogLevel.Warning), e => e.Category == typeof(ExportRunner).FullName).Values["Failure"]);
+        Assert.Equal("InvalidOperationException", Assert.Single(here.Log.From<ExportRunner>(), e => e.Level >= LogLevel.Warning).Values["Failure"]);
         Assert.DoesNotContain(here.Log.AtLeast(LogLevel.Warning), e => e.Message.Contains("Zzcanary", StringComparison.Ordinal) || e.Exception is not null);
         Assert.True(here.Get<ExportRunner>().Cancel(anna.Id)); // the second, still being built, is under way
         await here.Get<ExportRunner>().WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
