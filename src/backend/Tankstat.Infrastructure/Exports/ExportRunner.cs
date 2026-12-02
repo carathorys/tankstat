@@ -33,6 +33,8 @@ internal sealed class ExportRunner(
         /// reaches it (<see cref="Forget"/>).
         /// </summary>
         public volatile bool Ended;
+        /// <summary>Held while a cancel looks at <see cref="Ended"/> and while the run saves how it ended, so a cancel that answers true always is one.</summary>
+        public Lock Gate { get; } = new();
     }
 
     private readonly ConcurrentDictionary<Guid, Running> _byOwner = new();
@@ -54,9 +56,13 @@ internal sealed class ExportRunner(
 
     public bool Cancel(Guid ownerId)
     {
-        if (!_byOwner.TryGetValue(ownerId, out var running) || running.Ended) return false;
-        StopRun(running);
-        return true;
+        if (!_byOwner.TryGetValue(ownerId, out var running)) return false;
+        lock (running.Gate)
+        {
+            if (running.Ended) return false;
+            StopRun(running);
+            return true;
+        }
     }
 
     public void Forget(Guid ownerId)
@@ -95,9 +101,15 @@ internal sealed class ExportRunner(
             {
                 var written = await writer.WriteAsync(job.Request, p => running.Progress = p, running.Stop.Token);
                 var now = clock.GetUtcNow();
-                record = record with { State = ExportState.Ready, ReadyAt = now, KeptUntil = now + options.CurrentValue.Keep, Bytes = written.Bytes };
-                files.Save(record);
-                running.Ended = true;
+                var ready = record with { State = ExportState.Ready, ReadyAt = now, KeptUntil = now + options.CurrentValue.Keep, Bytes = written.Bytes };
+                lock (running.Gate)
+                {
+                    // A stop asked for before the record says ready is a cancel (#399), even one the writer no longer saw.
+                    running.Stop.Token.ThrowIfCancellationRequested();
+                    files.Save(ready);
+                    running.Ended = true;
+                }
+                record = ready; // only once saved: a failed save leaves no ready fields on the record that says so
                 logger.LogInformation("User {UserId} exported {Cars} cars in export {ExportId}: {Bytes} bytes, {Encryption}",
                     record.OwnerId, written.Cars, record.Id, written.Bytes, record.Encrypted ? "encrypted" : "in plain");
             }
@@ -107,8 +119,11 @@ internal sealed class ExportRunner(
             {
                 var interrupted = lifetime?.ApplicationStopping.IsCancellationRequested == true;
                 DeleteOwnFile(record.Id); // a stop that came after the file was moved into place: nothing of it is kept either
-                files.Save(record with { State = interrupted ? ExportState.Interrupted : ExportState.Cancelled });
-                running.Ended = true;
+                lock (running.Gate)
+                {
+                    files.Save(record with { State = interrupted ? ExportState.Interrupted : ExportState.Cancelled });
+                    running.Ended = true;
+                }
                 logger.LogInformation("Export {ExportId} of user {UserId} was {End}; nothing of it was kept", record.Id, record.OwnerId, interrupted ? "interrupted" : "cancelled");
                 return;
             }
@@ -117,8 +132,11 @@ internal sealed class ExportRunner(
                 var key = e is KeyedException keyed ? keyed.Key : "export.failed";
                 record = record with { State = ExportState.Failed, FailureKey = key };
                 DeleteOwnFile(record.Id); // a failure after the file was moved into place (its record not saved) leaves no file the sweep never meets
-                files.Save(record);
-                running.Ended = true;
+                lock (running.Gate)
+                {
+                    files.Save(record);
+                    running.Ended = true;
+                }
                 // The type only: a database error quotes values, here someone's cars.
                 logger.LogError("Export {ExportId} of user {UserId} failed ({Failure}); nothing of it was kept", record.Id, record.OwnerId, e.GetType().Name);
                 logger.LogDebug(e, "Export {ExportId}: the failure", record.Id);
@@ -149,6 +167,12 @@ internal sealed class ExportRunner(
             // The type only: an error can quote values, here someone's cars.
             logger.LogWarning("Export {ExportId} ended as recorded, but what came after it failed ({Failure})", record.Id, e.GetType().Name);
             logger.LogDebug(e, "Export {ExportId}: what failed after its end", record.Id);
+        }
+        // How it ended could not be saved (the folder failing as it ended, say): its record still says building until a restart's sweep.
+        catch (Exception e)
+        {
+            logger.LogError("Export {ExportId} of user {UserId} ended, but how could not be recorded ({Failure})", record.Id, record.OwnerId, e.GetType().Name);
+            logger.LogDebug(e, "Export {ExportId}: the failure to record its end", record.Id);
         }
         finally
         {
@@ -204,7 +228,7 @@ internal sealed class ExportRunner(
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
-        foreach (var running in _byOwner.Values) running.Stop.Cancel();
+        foreach (var running in _byOwner.Values) StopRun(running); // one ending meanwhile has disposed of its token source
         await WhenIdleAsync().WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 }
