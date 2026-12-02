@@ -146,7 +146,9 @@ internal sealed class ExportRunner(
         // Something unexpected after the record said how it ended: the export stays as recorded, never rewritten (#399).
         catch (Exception e) when (running.Ended)
         {
-            logger.LogWarning(e, "Export {ExportId} ended as recorded, but what came after it failed ({Failure})", record.Id, e.GetType().Name);
+            // The type only: an error can quote values, here someone's cars.
+            logger.LogWarning("Export {ExportId} ended as recorded, but what came after it failed ({Failure})", record.Id, e.GetType().Name);
+            logger.LogDebug(e, "Export {ExportId}: what failed after its end", record.Id);
         }
         finally
         {

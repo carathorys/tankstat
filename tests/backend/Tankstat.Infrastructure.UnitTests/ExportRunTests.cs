@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Tankstat.Application;
 using Tankstat.Application.Auth;
 using Tankstat.Application.Exports;
@@ -36,6 +37,8 @@ public sealed partial class BackupImportRunTests
     private sealed class HeldFiles(IExportFiles inner) : IExportFiles
     {
         public readonly ManualResetEventSlim InWindow = new(), Release = new();
+        /// <summary>When set, the held look fails with this text once released: something unexpected after the record said ready.</summary>
+        public volatile string? FailOnRelease;
         private volatile bool _armed;
 
         public IReadOnlyList<ExportRecord> Records()
@@ -45,6 +48,7 @@ public sealed partial class BackupImportRunTests
                 _armed = false;
                 InWindow.Set();
                 Release.Wait(TimeSpan.FromSeconds(30));
+                if (FailOnRelease is { } text) throw new InvalidOperationException(text);
             }
             return inner.Records();
         }
@@ -162,7 +166,7 @@ public sealed partial class BackupImportRunTests
     }
 
     [Fact]
-    public async Task ANewStart_WhileTheReadyRunStillTellsThoseConcerned_NeverTurnsTheReadyExportIntoACancelledOne()
+    public async Task ANewStart_WhileTheReadyRunStillTellsThoseConcerned_ThenAnError_NeverTurnsTheReadyExportIntoACancelledOne()
     {
         var (here, held) = HeldInstance("export-window-start");
         var anna = await PersonAsync(here, "Anna");
@@ -175,7 +179,15 @@ public sealed partial class BackupImportRunTests
         var files = here.Get<IExportFiles>();
         Assert.Equal(ExportState.Ready, files.Records().Single(r => r.Id == first.Id).State);
 
+        // Then something unexpected in the ready run, its stop asked for: the export stays as recorded, said by its type only.
+        held.FailOnRelease = "Zzcanary: Golf went wrong";
         held.Release.Set();
+        bool Settled() => files.Records().SingleOrDefault(r => r.Id == first.Id)?.State != ExportState.Ready
+            || here.Log.AtLeast(LogLevel.Warning).Any(e => e.Category == typeof(ExportRunner).FullName);
+        for (var i = 0; i < 250 && !Settled(); i++) await Task.Delay(20);
+        Assert.Equal(ExportState.Ready, files.Records().Single(r => r.Id == first.Id).State);
+        Assert.Equal("InvalidOperationException", Assert.Single(here.Log.AtLeast(LogLevel.Warning), e => e.Category == typeof(ExportRunner).FullName).Values["Failure"]);
+        Assert.DoesNotContain(here.Log.AtLeast(LogLevel.Warning), e => e.Message.Contains("Zzcanary", StringComparison.Ordinal) || e.Exception is not null);
         Assert.True(here.Get<ExportRunner>().Cancel(anna.Id)); // the second, still being built, is under way
         await here.Get<ExportRunner>().WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
         Assert.Equal(ExportState.Ready, files.Records().Single(r => r.Id == first.Id).State);
