@@ -16,8 +16,9 @@ import { useReminderDismiss } from './useReminderDismiss.ts'
 /**
  * The swap reminder on the Tyres tab (#292): a note per set in storage whose month has come, above the sets, said in words (a status
  * region, nothing by colour alone). Whoever may log gets *Swap tyres* (the swap dialog with the set chosen) and *Not this season*;
- * anyone else only reads it. Whether a set is due is the server's answer (`TyreSetInfo.reminder`), cleared on the device by a waiting swap
- * or dismissal (`replay.ts`).
+ * anyone else only reads it. Whether a set is due is the server's answer (`TyreSetInfo.reminder`), cleared on the device once the waiting
+ * tyre changes made it quiet (`replay.ts` `quietFor`: on the car, a set of its season on the car, a period of its own in time, dismissed,
+ * retired; #342), as the home card's row is.
  */
 export function ReminderBanners({ tyres, vehicleId, unit, canLog }: { tyres: Tyres; vehicleId: string; unit: DistanceUnit; canLog: boolean }) {
   const due = tyres.sets.filter((s) => s.reminder && !s.onTheCar && !s.set.isRetired)
