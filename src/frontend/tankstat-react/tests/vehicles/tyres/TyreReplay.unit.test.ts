@@ -750,7 +750,7 @@ describe('a period kept on the device clears the swap reminder as the server wil
     expect(reminderOf([edit('2026-11-01')])).toEqual({ __typename: 'TyreReminder', season: SEASON }) // on the 1st itself: still due
     expect(reminderOf([edit('2026-11-02')])).toBeNull() // the day after
     const added = add('2026-11-10', null)
-    expect(reminderOf([added, change('deleteTyreInstallation', { id: added.input.id })])).toEqual({ __typename: 'TyreReminder', season: SEASON }) // row 7
+    expect(reminderOf([added, change('deleteTyreInstallation', { id: added.input?.id })])).toEqual({ __typename: 'TyreReminder', season: SEASON }) // row 7
   })
 
   it('a period from today clears it, one from tomorrow does not (logged ahead)', () => {
