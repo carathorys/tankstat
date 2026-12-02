@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest'
 import type { Change } from '../../../src/offline/changes.ts'
 import { isDeviceLine } from '../../../src/tyres/entries.ts'
-import { applyTyreChange, NO_SET, noTyres, replayTyres } from '../../../src/tyres/replay.ts'
+import { applyTyreChange, NO_SET, noTyres, quietFor, replayTyres } from '../../../src/tyres/replay.ts'
 import { placeOf } from '../../../src/tyres/tyrePlaces.ts'
 import { TyreRuleError } from '../../../src/tyres/tyreHistory.ts'
 import type { Tyres } from '../../../src/tyres/tyres.ts'
+import reminderContract from '../../../../../../tests/backend/contracts/tyre-reminder/tyre-reminder.json'
 
 const installation = (id: string, setId: string, from: string, until: string | null, distance = 1000) => ({
   installation: { id, setId, from, until, pairOneFront: true, version: 3 },
@@ -714,6 +715,47 @@ describe('Not this season on the device (#292)', () => {
     const held: Tyres = { ...due, sets: due.sets.map((s) => (s.set.id === 's2' ? { ...s, reminder: null, set: { ...s.set, reminderDismissedFor: '2026-11-01' } } : s)) }
     expect(of(replayTyres(held, [change('restoreTyreReminder', { id: 's2' })]).tyres)).toMatchObject({ reminder: { season: '2026-11-01' }, set: { reminderDismissedFor: null } })
     expect(of(replayTyres(due, [change('restoreTyreReminder', { id: 's2' })]).tyres).reminder).toEqual({ season: '2026-11-01' }) // nothing to take back
+  })
+})
+
+describe('a period kept on the device clears the swap reminder as the server will (#342)', () => {
+  // The winter set is due for the season of 1 November 2026, the summer set off the car since 31 October; today is 2 December.
+  const TODAY = '2026-12-02'
+  const SEASON = '2026-11-01'
+  const due: Tyres = {
+    ...base,
+    entries: [line('r1', 's1', '2026-03-28'), line('r3', 's2', '2026-10-20'), line('r2', 's2', '2025-11-15')],
+    sets: [
+      { ...set('s2', 'Continental WinterContact', false, [installation('r3', 's2', '2026-10-20', '2026-10-25'), installation('r2', 's2', '2025-11-15', '2026-03-28')]), reminder: { __typename: 'TyreReminder', season: SEASON } },
+      set('s1', 'Michelin Primacy 4', false, [installation('r1', 's1', '2026-03-28', '2026-10-20')]),
+    ].map((s) => (s.set.id === 's2' ? { ...s, set: { ...s.set, season: 'WINTER' as const } } : s)),
+  }
+  const reminderOf = (changes: Change[]) => replayTyres(due, changes, TODAY).tyres.sets.find((s) => s.set.id === 's2')!.reminder
+  const add = (from: string, until: string | null) => change('addTyreInstallation', { id: `n${seq}`, vehicleId: 'v1', setId: 's2', from, until, pairOneFront: null })
+  const edit = (until: string | null) => change('updateTyreInstallation', { id: 'r3', from: '2026-10-20', until, pairOneFront: true })
+
+  it('the own-period clause answers as the server does, case by case (the tyre-reminder contract)', () => {
+    for (const c of reminderContract.cases) {
+      const view = { sets: [{ set: { id: 's', season: 'WINTER' as const, isRetired: false, reminderDismissedFor: null } }], installations: c.own.map(([from, until]) => ({ setId: 's', from: from!, until })) }
+      expect({ name: c.name, quiet: quietFor(view, 's', c.season, c.today) }).toEqual({ name: c.name, quiet: c.quiet })
+    }
+  })
+
+  it('a period added or edited onto the car, or ending after the 1st, clears it; one ending on the 1st, or added and deleted again, does not', () => {
+    expect(reminderOf([])).toEqual({ __typename: 'TyreReminder', season: SEASON })
+    expect(reminderOf([add('2026-11-10', null)])).toBeNull() // row 1
+    expect(reminderOf([edit(null)])).toBeNull() // row 2
+    expect(reminderOf([add('2026-11-03', '2026-11-20')])).toBeNull() // row 5
+    expect(reminderOf([edit('2026-11-10')])).toBeNull() // row 6
+    expect(reminderOf([edit('2026-11-01')])).toEqual({ __typename: 'TyreReminder', season: SEASON }) // on the 1st itself: still due
+    expect(reminderOf([edit('2026-11-02')])).toBeNull() // the day after
+    const added = add('2026-11-10', null)
+    expect(reminderOf([added, change('deleteTyreInstallation', { id: added.input.id })])).toEqual({ __typename: 'TyreReminder', season: SEASON }) // row 7
+  })
+
+  it('a period from today clears it, one from tomorrow does not (logged ahead)', () => {
+    expect(reminderOf([add(TODAY, '2026-12-10')])).toBeNull()
+    expect(reminderOf([add('2026-12-03', '2026-12-10')])).toEqual({ __typename: 'TyreReminder', season: SEASON })
   })
 })
 
