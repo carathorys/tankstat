@@ -1,14 +1,18 @@
 import { useQuery } from '@apollo/client/react'
 import LinearProgress from '@mui/material/LinearProgress'
-import { useRef, useState } from 'react'
+import { useContext, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { PasswordRequirementsDocument } from '../gql/generated.ts'
 import { Field, FieldMessage } from './Field.tsx'
+import { FormContext } from './formContext.ts'
 import { PasswordInput } from './PasswordInput.tsx'
 import { passwordStrength, type Score } from './passwordStrength.ts'
 
 /** The floor of the password minimum: what a new password needs while the server's requirements are not known (a failed request). */
 export const PASSWORD_FLOOR = 10
+
+/** A limit the server sent with its refusal, if it sent one. */
+const limit = (value: unknown): number | undefined => (typeof value === 'number' && Number.isFinite(value) ? value : undefined)
 
 const LEVELS = ['veryWeak', 'weak', 'fair', 'good', 'strong'] as const
 const BAR_COLOR: Record<Score, 'error' | 'warning' | 'success'> = { 0: 'error', 1: 'error', 2: 'warning', 3: 'success', 4: 'success' }
@@ -18,7 +22,8 @@ const BAR_COLOR: Record<Score, 'error' | 'warning' | 'success'> = { 0: 'error', 
  * both). The new one says the minimum the administrators set before anything is typed (its hint, from the public `passwordRequirements`)
  * and checks it while typing, and once something is typed how strong it is (`passwordStrength`, advisory: it never stops the form), in
  * words with a bar beside them, both in its description. The repetition is `<name>Repeat`, and a different one is the field's own check
- * (`errors.password.mismatch`). Either check stops the form at the field, says why and sends nothing; the server judges both again.
+ * (`errors.password.mismatch`). Either check stops the form at the field, says why and sends nothing; the server judges both again, and a
+ * limit its refusal names (`refusals.ts`) the form takes as its own: the hint and the check say it from then on, never a lower one.
  */
 export function NewPasswordFields({
   name,
@@ -41,16 +46,34 @@ export function NewPasswordFields({
   personal?: readonly (string | null | undefined)[]
   /** Another minimum than the sign-in's (a backup passphrase's): then the password requirements are not asked. */
   minLength?: number
-  /** Another hint than "At least {{min}} characters." (it should say the minimum too). */
-  hint?: string
-  /** Another message for one under the minimum than the password's (a passphrase's). */
-  tooShort?: string
+  /** Another hint than "At least {{min}} characters." (it should say the minimum too), worded for the minimum the form holds. */
+  hint?: (min: number) => string
+  /** Another message for one under the minimum than the password's (a passphrase's), worded for that minimum. */
+  tooShort?: (min: number) => string
 }) {
   const { t } = useTranslation()
   const { data } = useQuery(PasswordRequirementsDocument, { fetchPolicy: 'cache-and-network', skip: minLength !== undefined })
-  const min = minLength ?? data?.passwordRequirements.minLength ?? PASSWORD_FLOOR
+  const form = useContext(FormContext)
+  // A limit the server moved since the page read it: its refusal of a value the page let through brings the hint and the field's own check
+  // up to it, and they stay there while the form is open (the next submit clears the refusal, the limit does not). Each answer's arguments
+  // are taken once, as they arrive.
+  const refused = form?.refusalArgs(name)
+  const [raised, setRaised] = useState<{ min?: number; max?: number }>({})
+  const [taken, setTaken] = useState(refused)
+  if (refused !== taken) {
+    setTaken(refused)
+    const min = limit(refused?.min)
+    const max = limit(refused?.max)
+    if (min !== undefined || max !== undefined)
+      setRaised((was) => ({
+        min: min === undefined ? was.min : Math.max(was.min ?? 0, min),
+        max: max === undefined ? was.max : Math.max(was.max ?? 0, max),
+      }))
+  }
+  const min = Math.max(minLength ?? data?.passwordRequirements.minLength ?? PASSWORD_FLOOR, raised.min ?? 0)
   // A password's ceiling too (a passphrase has none): a longer one is said at the field, as a shorter one is, before anything is sent.
-  const max = minLength === undefined ? data?.passwordRequirements.maxLength : undefined
+  const ceiling = minLength === undefined ? data?.passwordRequirements.maxLength : undefined
+  const max = ceiling === undefined && raised.max === undefined ? undefined : Math.max(ceiling ?? 0, raised.max ?? 0)
   // What the first field holds now: the form brings every field's checks up to date before it validates, so the repetition reads it then.
   const first = useRef('')
   const [typed, setTyped] = useState('')
@@ -62,9 +85,9 @@ export function NewPasswordFields({
         name={name}
         label={label}
         required={required}
-        hint={hint ?? t('forms.password.requirements', { min })}
+        hint={hint?.(min) ?? t('forms.password.requirements', { min })}
         invalid={{
-          message: max !== undefined && typed.length > max ? t('errors.password.tooLong', { max }) : (tooShort ?? t('errors.password.tooShort', { min })),
+          message: max !== undefined && typed.length > max ? t('errors.password.tooLong', { max }) : (tooShort?.(min) ?? t('errors.password.tooShort', { min })),
           test: (value) => !blank(value) && value.length > 0 && (value.length < min || (max !== undefined && value.length > max)),
         }}
         extra={!blank(typed) && typed && <StrengthMeter password={typed} personal={personal} min={min} />}

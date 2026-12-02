@@ -103,6 +103,10 @@ export function SettingsGroupForm({
   const focusers = useRef(new Map<string, { focus: () => void }>())
   const [confirmMode, setConfirmMode] = useState(false)
   const problems = problemsOf(error)
+  // A problem the last refusal named at a field goes as soon as the person works on that value, and comes back with the next refusal (the
+  // same words of a new save are a new refusal: they are keyed on the error, not on the words).
+  const [worked, setWorked] = useState<{ of: unknown; keys: ReadonlySet<string> }>({ of: null, keys: new Set() })
+  const workedOn = (key: string) => worked.of === error && worked.keys.has(key)
 
   // Saving turns the button off, so the focus it had (or that the mode's confirmation gives back to it as it closes) is lost. After a
   // refusal, once the confirmation is gone, it returns there, unless it went somewhere else meanwhile.
@@ -183,7 +187,7 @@ export function SettingsGroupForm({
               reason={reasonOf(s, section)}
               required={required.includes(s.key)}
               missing={missing.has(s.key)}
-              problem={problemAt.get(s.key)}
+              problem={workedOn(s.key) ? undefined : problemAt.get(s.key)}
               selectRef={(handle) => {
                 if (handle) focusers.current.set(s.key, handle)
                 else focusers.current.delete(s.key)
@@ -288,6 +292,7 @@ export function SettingsGroupForm({
 
   const set = (key: string, value: string) => {
     if (missing.has(key)) setMissing(new Set([...missing].filter((k) => k !== key)))
+    if (problemAt.has(key) && !workedOn(key)) setWorked({ of: error, keys: new Set([...(worked.of === error ? worked.keys : []), key]) })
     onDraft({ ...draft, values: { ...draft.values, [key]: value } })
   }
   const clear = (key: string, removed: boolean) => {

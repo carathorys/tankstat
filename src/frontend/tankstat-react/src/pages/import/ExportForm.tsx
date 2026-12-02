@@ -108,8 +108,8 @@ export function ExportForm({
               showLabel={t('forms.password.showPassphrase')}
               required={false}
               minLength={minLength}
-              hint={t('export.passphraseMin', { min: minLength })}
-              tooShort={t('errors.backup.passphraseTooShort', { min: minLength })}
+              hint={(min) => t('export.passphraseMin', { min })}
+              tooShort={(min) => t('errors.backup.passphraseTooShort', { min })}
             />
           </Stack>
         </Card>

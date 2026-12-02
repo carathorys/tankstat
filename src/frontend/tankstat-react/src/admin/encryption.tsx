@@ -119,8 +119,8 @@ function KeySetForm({ replacing, minLength, refresh, onLock }: { replacing: bool
           showLabel={t('forms.password.showPassphrase')}
           required={false}
           minLength={minLength}
-          hint={t('admin.backups.newPassphraseHint', { min: minLength })}
-          tooShort={t('errors.backup.passphraseTooShort', { min: minLength })}
+          hint={(min) => t('admin.backups.newPassphraseHint', { min })}
+          tooShort={(min) => t('errors.backup.passphraseTooShort', { min })}
         />
         {error !== undefined && <ErrorMessage error={error} />}
         <DialogButtons>
