@@ -51,7 +51,6 @@ public interface IExportRunner
     DateTimeOffset Since { get; }
     /// <summary>How far an export under way is; null when none of that id is.</summary>
     ExportProgress? ProgressOf(Guid id);
-    bool IsRunning(Guid id);
 }
 
 /// <summary>A car of the person's own as the Export tab offers it: its counts, and what its photos and picture add.</summary>
@@ -172,8 +171,11 @@ public sealed class ExportService(
     {
         var me = await RequireExporterAsync(ct);
         var owner = me.IsAnonymous ? Guid.Empty : me.Id;
+        Sweep(); // a record a restart left building becomes Interrupted, and so can go
         var deleted = false;
-        foreach (var record in files.Records().Where(r => r.OwnerId == owner && !runner.IsRunning(r.Id)))
+        // By the record, not the runner (#399): a run whose record says ready is still telling those concerned, but its file is the person's.
+        // One still building is never deleted: its run would save it again.
+        foreach (var record in files.Records().Where(r => r.OwnerId == owner && r.State != ExportState.Building))
         {
             files.DeleteFile(record.Id);
             files.DeleteRecord(record.Id);
