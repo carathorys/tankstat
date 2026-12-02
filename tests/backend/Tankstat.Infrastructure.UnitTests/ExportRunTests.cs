@@ -29,7 +29,64 @@ public sealed partial class BackupImportRunTests
         }
     }
 
-    private TestDatabase ExportInstance(string name, IExportWriter? writer = null, bool enabled = true)
+    /// <summary>
+    /// The exports' folder, holding a run in the window #399 found: the first look at the records after a Ready one is saved (the run's own,
+    /// before it deletes the earlier file and tells anyone) waits until released.
+    /// </summary>
+    private sealed class HeldFiles(IExportFiles inner) : IExportFiles
+    {
+        public readonly ManualResetEventSlim InWindow = new(), Release = new();
+        private volatile bool _armed;
+
+        public IReadOnlyList<ExportRecord> Records()
+        {
+            if (_armed)
+            {
+                _armed = false;
+                InWindow.Set();
+                Release.Wait(TimeSpan.FromSeconds(30));
+            }
+            return inner.Records();
+        }
+
+        public void Save(ExportRecord record)
+        {
+            inner.Save(record);
+            if (record.State == ExportState.Ready && !InWindow.IsSet) _armed = true;
+        }
+
+        public string FileOf(Guid id) => inner.FileOf(id);
+        public Stream? OpenRead(Guid id) => inner.OpenRead(id);
+        public void DeleteFile(Guid id) => inner.DeleteFile(id);
+        public void DeleteRecord(Guid id) => inner.DeleteRecord(id);
+        public void RemovePartials() => inner.RemovePartials();
+    }
+
+    /// <summary>The real writer for the first export, then one that waits for its cancel.</summary>
+    private sealed class FirstOnly(IExportWriter real) : IExportWriter
+    {
+        private int _calls;
+
+        public async Task<ExportWritten> WriteAsync(ExportWriteRequest request, Action<ExportProgress> progress, CancellationToken ct)
+        {
+            if (Interlocked.Increment(ref _calls) == 1) return await real.WriteAsync(request, progress, ct);
+            progress(new ExportProgress(1, request.Cars.Count, 0, 3));
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException("Not reached.");
+        }
+    }
+
+    private (TestDatabase Here, HeldFiles Held) HeldInstance(string name)
+    {
+        HeldFiles? held = null;
+        var here = ExportInstance(name, more: services => services
+            .AddSingleton<IExportFiles>(sp => held = new HeldFiles(ActivatorUtilities.CreateInstance<ExportFiles>(sp)))
+            .AddSingleton<IExportWriter>(sp => new FirstOnly(ActivatorUtilities.CreateInstance<ExportWriter>(sp))));
+        here.Get<IExportFiles>();
+        return (here, held!);
+    }
+
+    private TestDatabase ExportInstance(string name, IExportWriter? writer = null, bool enabled = true, Action<IServiceCollection>? more = null)
     {
         var database = new TestDatabase(new Dictionary<string, string?>
         {
@@ -40,6 +97,7 @@ public sealed partial class BackupImportRunTests
         {
             services.AddSingleton<ICurrentUser>(_user).AddSingleton<TimeProvider>(_clock);
             if (writer is not null) services.AddSingleton(writer);
+            more?.Invoke(services);
         });
         _databases.Add(database);
         return database;
@@ -78,6 +136,51 @@ public sealed partial class BackupImportRunTests
         Assert.True(runner.Cancel(anna.Id));
         await runner.WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
         Assert.False(runner.IsRunning(first.Id) || runner.IsRunning(second.Id));
+    }
+
+    [Fact]
+    public async Task OnceItsRecordSaysReady_TheRunIsNoLongerUnderWay_ItIsDeleted_NotCancelled_AndShowsNoProgress()
+    {
+        // #399: the run still deletes the earlier file and tells those concerned after its record says ready; held there, it is over.
+        var (here, held) = HeldInstance("export-window");
+        var anna = await PersonAsync(here, "Anna");
+        var golf = await CarWithFillsAsync(here, anna, "Golf");
+        await StartExportAsync(here, anna, golf);
+        Assert.True(held.InWindow.Wait(TimeSpan.FromSeconds(30)), "The run never reached the window.");
+
+        var mine = (await MyExportAsync(here, anna))!;
+        Assert.Equal(ExportState.Ready, mine.Record.State);
+        Assert.Null(mine.Progress);
+        Assert.False(await AsAsync(here, anna, sp => sp.GetRequiredService<ExportService>().CancelAsync(default)));
+        Assert.False(here.Get<ExportRunner>().IsRunning(mine.Record.Id));
+        Assert.True(await AsAsync(here, anna, sp => sp.GetRequiredService<ExportService>().DeleteAsync(default)));
+        Assert.Null(here.Get<IExportFiles>().OpenRead(mine.Record.Id));
+
+        held.Release.Set();
+        await here.Get<ExportRunner>().WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Null(await MyExportAsync(here, anna)); // the run never saved it again
+    }
+
+    [Fact]
+    public async Task ANewStart_WhileTheReadyRunStillTellsThoseConcerned_NeverTurnsTheReadyExportIntoACancelledOne()
+    {
+        var (here, held) = HeldInstance("export-window-start");
+        var anna = await PersonAsync(here, "Anna");
+        var golf = await CarWithFillsAsync(here, anna, "Golf");
+        var first = (await StartExportAsync(here, anna, golf)).Record;
+        Assert.True(held.InWindow.Wait(TimeSpan.FromSeconds(30)), "The run never reached the window.");
+
+        // The new start asks the person's run under way to stop and takes its place in the runner: the ready one's stop comes too late.
+        var second = (await StartExportAsync(here, anna, golf)).Record;
+        var files = here.Get<IExportFiles>();
+        Assert.Equal(ExportState.Ready, files.Records().Single(r => r.Id == first.Id).State);
+
+        held.Release.Set();
+        Assert.True(here.Get<ExportRunner>().Cancel(anna.Id)); // the second, still being built, is under way
+        await here.Get<ExportRunner>().WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(ExportState.Ready, files.Records().Single(r => r.Id == first.Id).State);
+        await using (var kept = files.OpenRead(first.Id)) Assert.NotNull(kept);
+        Assert.Equal(ExportState.Cancelled, files.Records().Single(r => r.Id == second.Id).State);
     }
 
     [Fact]
