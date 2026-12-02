@@ -690,20 +690,31 @@ it('takes a passphrase of only spaces as none: no check stops it, and one is mad
   expect(calls.PrepareBackupEncryption).toEqual([{ passphrase: null, passphraseConfirmation: null }])
 })
 
-it("says the server's minimum when it refuses a passphrase the page let through, and the dialog closes after it", async () => {
+it("says the server's minimum at the field when it refuses a passphrase the page let through, and the form takes it", async () => {
   const { calls } = backupsServer() // the page says 12, the server's minimum is 20 by now
   const ui = await openBackups()
   await ui.click(screen.getByRole('button', { name: 'Make a key set…' }))
   const dialog = await screen.findByRole('dialog', { name: 'A key set for encrypted backups' })
-  await ui.type(within(dialog).getByLabelText(/^Passphrase \(optional\)/), 'fifteen-letters')
+  const passphrase = within(dialog).getByLabelText(/^Passphrase \(optional\)/)
+  await ui.type(passphrase, 'fifteen-letters')
   await ui.type(within(dialog).getByLabelText('Repeat the passphrase'), 'fifteen-letters')
   await ui.click(within(dialog).getByRole('button', { name: 'Make the keys' }))
 
-  expect(await within(dialog).findByText('A passphrase has at least 20 characters.')).toBeInTheDocument()
+  // Said at the field, which takes the focus (the busy button leaves it to the page, and the dialog's trap would take that), not under it.
+  await waitFor(() => expect(passphrase).toHaveFocus())
+  expect(passphrase).toHaveAccessibleDescription(/A passphrase has at least 20 characters\./)
+  expect(passphrase).toHaveAttribute('aria-invalid', 'true')
+  expect(within(dialog).queryByRole('alert', { name: /at least 20 characters/ })).not.toBeInTheDocument() // the field says it, not the alert under the form
   expect(calls.PrepareBackupEncryption).toEqual([{ passphrase: 'fifteen-letters', passphraseConfirmation: 'fifteen-letters' }])
-  // The busy button lost the focus to the page, as browsers do (the focus fixup rule; jsdom since 31): the dialog's focus trap takes it back
-  // within 50 ms, and only from there does Escape reach the dialog.
-  await waitFor(() => expect(document.body).not.toHaveFocus())
+
+  // The form takes the server's minimum as its own: the hint says it, typing hides the refusal, and the next try is stopped at the field.
+  await waitFor(() => expect(passphrase).toHaveAccessibleDescription(/^At least 20 characters\./))
+  await ui.type(passphrase, 'x')
+  expect(passphrase).not.toHaveAccessibleDescription(/A passphrase has at least 20 characters\./)
+  await ui.click(within(dialog).getByRole('button', { name: 'Make the keys' }))
+  expect(passphrase).toHaveAccessibleDescription(/A passphrase has at least 20 characters\./) // its own check, at the minimum it took
+  expect(calls.PrepareBackupEncryption).toHaveLength(1) // nothing asked again: the page knows the minimum by now
+
   await ui.keyboard('{Escape}') // a refusal leaves nothing shown once, so nothing holds the dialog open
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
 })

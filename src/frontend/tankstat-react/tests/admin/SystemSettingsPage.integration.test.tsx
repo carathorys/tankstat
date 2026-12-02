@@ -310,6 +310,12 @@ it('a problem of a setting of the group is said at its field, not under the form
   expect(url).toHaveAttribute('aria-invalid', 'true')
   expect(url).toHaveFocus()
   expect(auth.queryByRole('alert')).not.toBeInTheDocument() // said once, at the field
+
+  // Working on that value hides the problem; the next refusal says it again (the same words of a new save are a new refusal).
+  await ui.type(url, 'https://example.test')
+  expect(url).not.toHaveAccessibleDescription(expect.stringContaining(problem))
+  await ui.click(auth.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(url).toHaveAccessibleDescription(expect.stringContaining(problem)))
 })
 
 it('changing the sign-in mode asks once more and says the way back', async () => {

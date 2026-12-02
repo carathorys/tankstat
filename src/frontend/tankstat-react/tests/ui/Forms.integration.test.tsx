@@ -246,6 +246,39 @@ it('a refusal of the server about one field (a required value) is said at that f
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
+it('typing in the field a refusal is about hides it, and the server answering the same again says it again', async () => {
+  const refused = () => new CombinedGraphQLErrors({ errors: [{ message: 'A chart needs a title.', extensions: { code: 'VALIDATION_FAILED', key: 'chart.titleRequired' } }] })
+  const form = (error?: unknown) => (
+    <ThemeRoot>
+      <Form onSubmit={(e) => e.preventDefault()} refusal={error}>
+        <Field name="title" label="Title">
+          <FieldInput />
+        </Field>
+        <Field name="note" label="Note">
+          <FieldInput />
+        </Field>
+      </Form>
+    </ThemeRoot>
+  )
+  const { rerender } = render(form())
+  rerender(form(refused())) // the server's answer to the submit
+
+  const title = screen.getByRole('textbox', { name: 'Title' })
+  await waitFor(() => expect(title).toHaveFocus())
+  expect(title).toHaveAccessibleDescription('The chart needs a title.')
+
+  await userEvent.setup().type(screen.getByRole('textbox', { name: 'Note' }), 'x') // another field: the refusal stays where it belongs
+  expect(title).toHaveAccessibleDescription('The chart needs a title.')
+
+  await userEvent.setup().type(title, 'Wash') // working on it: the refusal is not said at it any more
+  expect(title).not.toHaveAccessibleDescription('The chart needs a title.')
+  expect(title).not.toHaveAttribute('aria-invalid', 'true')
+
+  rerender(form(refused())) // the same refusal, a new answer: said at the field again
+  expect(title).toHaveAccessibleDescription('The chart needs a title.')
+  expect(title).toHaveAttribute('aria-invalid', 'true')
+})
+
 it('a server busy with a run (#335) is said under the form in the settled words, and the form stays as it is', () => {
   const busy = new CombinedGraphQLErrors({ errors: [{ message: 'Busy.', extensions: { code: 'BUSY', key: 'import.busy', args: {} } }] })
   render(

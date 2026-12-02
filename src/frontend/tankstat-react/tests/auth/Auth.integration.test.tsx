@@ -267,6 +267,37 @@ it('reset link: a password longer than the server takes stops the form at it too
   expect(state.calls.ResetPassword).toBeUndefined()
 })
 
+it('reset link: a server minimum above the page\'s is said at the field, which takes the focus, and the form takes it as its own', async () => {
+  const ui = userEvent.setup()
+  standaloneServer()
+  let asked = 0
+  server.use(
+    graphql.query('PasswordRequirements', () => HttpResponse.json({ data: { passwordRequirements: { minLength: 12, maxLength: 128 } } })),
+    graphql.mutation('ResetPassword', () => {
+      asked++
+      return HttpResponse.json(gqlError('The password must be at least 24 characters long.', 'VALIDATION_FAILED', 'password.tooShort', { min: 24 }))
+    }),
+  )
+  renderWithApollo(<App />, '/?resetToken=tok.en')
+
+  const password = await screen.findByLabelText('New password')
+  await ui.type(password, 'twenty-characters-here')
+  await ui.type(screen.getByLabelText('Repeat the new password'), 'twenty-characters-here')
+  await ui.click(screen.getByRole('button', { name: 'Set password' }))
+
+  await waitFor(() => expect(password).toHaveFocus())
+  expect(password).toHaveAccessibleDescription(/at least 24 characters long/i)
+  expect(password).toHaveAttribute('aria-invalid', 'true')
+  expect(asked).toBe(1)
+
+  // The page's number is stale: the hint and the field's own check take the server's minimum, and the next try stops there without asking.
+  await ui.type(password, 'x')
+  await waitFor(() => expect(password).toHaveAccessibleDescription(/At least 24 characters\./))
+  await ui.click(screen.getByRole('button', { name: 'Set password' }))
+  expect(password).toHaveAccessibleDescription(/at least 24 characters long/i)
+  expect(asked).toBe(1)
+})
+
 it('reset link: says how strong the new password is in its description, and a weak one is still sent', async () => {
   const ui = userEvent.setup()
   const state = standaloneServer()
