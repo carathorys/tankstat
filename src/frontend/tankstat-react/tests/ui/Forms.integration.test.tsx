@@ -249,6 +249,26 @@ it('a refusal of the server about one field (a required value) is said at that f
   expect(screen.queryByRole('alert')).not.toBeInTheDocument()
 })
 
+it('a form opened with a refusal already there says it at its field, which takes the focus and the limit it names (#321)', async () => {
+  // The fields register only after the form's first render: the refusal is found again once they have (the form opened with it).
+  const refused = new CombinedGraphQLErrors({ errors: [{ message: 'Too short.', extensions: { code: 'VALIDATION_FAILED', key: 'password.tooShort', args: { min: 14 } } }] })
+  render(
+    <ApolloProvider client={createApolloClient('http://localhost/graphql')}>
+      <ThemeRoot>
+        <Form onSubmit={(e) => e.preventDefault()} refusal={refused}>
+          <NewPasswordFields name="password" label="New password" repeatLabel="Repeat the new password" minLength={10} />
+          <ErrorMessage error={refused} />
+        </Form>
+      </ThemeRoot>
+    </ApolloProvider>,
+  )
+  const password = screen.getByLabelText('New password', { selector: 'input' })
+  await waitFor(() => expect(password).toHaveFocus())
+  expect(password).toHaveAttribute('aria-invalid', 'true')
+  expect(password).toHaveAccessibleDescription(/At least 14 characters\..*The password must be at least 14 characters long\./)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+})
+
 it('a refusal at a field goes as soon as that field is typed in, not another; leaving it checks it; the next refusal is said again (#321)', async () => {
   const refused = () =>
     new CombinedGraphQLErrors({ errors: [{ message: 'Too short.', extensions: { code: 'VALIDATION_FAILED', key: 'password.tooShort', args: { min: 14 } } }] })
