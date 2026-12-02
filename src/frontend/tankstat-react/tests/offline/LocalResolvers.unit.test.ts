@@ -608,8 +608,8 @@ describe("the home card's swap reminders follow the waiting tyre changes as the 
     spent: [], repairs: 0, installations, tyres: [],
   })
   const line = (id: string, setId: string, day: string) => ({
-    id, kind: 'SWAP', setId, installationId: id, day, odometer: null, note: null, version: 4, expenseId: null, amount: null, currency: null,
-    category: null, expenseTrashed: false, tyreId: null, groupId: null,
+    id, kind: 'SWAP', setId, installationId: id, day, odometer: null, note: null, version: 4, expenseId: null as string | null, amount: null as number | null,
+    currency: null as string | null, category: null, expenseTrashed: false, tyreId: null, groupId: null,
   })
   const tyres = (sets: ReturnType<typeof setOf>[], entries: ReturnType<typeof line>[]) =>
     ({ __typename: 'VehicleTyres', vehicleId: 'v1', hasReadings: true, readings: [], expenseCategory: null, spentAll: [], spentNoSet: [], entries, sets })
@@ -629,15 +629,20 @@ describe("the home card's swap reminders follow the waiting tyre changes as the 
   const ROWS = [row('s2', 'Continental WinterContact'), row('s3', 'Spare winter')]
 
   /** The card's rows with these changes waiting; `keptTyres` null keeps none (the fallback). */
-  async function cardRows(changes: { action: string; input: Record<string, unknown> }[], keptTyres: unknown = kept(), rows: unknown[] = ROWS) {
+  async function cardRows(changes: { action: string; input: Record<string, unknown>; entity?: string; targetId?: string }[], keptTyres: unknown = kept(), rows: unknown[] = ROWS, operation: 'VehicleCard' | 'Welcome' = 'VehicleCard') {
     deviceData.reset(memoryStorage())
     await deviceData.signedIn('u1')
     await outbox.reload()
-    for (const [i, c] of changes.entries()) await outbox.enqueue({ id: `c${i}`, entity: 'tyres', action: c.action, vehicleId: 'v1', targetId: String(c.input.id ?? `c${i}`), input: c.input } as ChangeDraft)
-    const answer = await answerLocally(await deviceData.rows(), 'VehicleCard', { id: 'v1' }, async (name) =>
-      name === 'VehicleCard' ? { vehicle: { __typename: 'Vehicle', id: 'v1', name: 'Octavia', tyreReminders: rows } }
-        : name === 'VehicleTyres' && keptTyres ? { vehicleTyres: keptTyres } : undefined)
-    return ((answer?.vehicle as { tyreReminders: { setId: string }[] }).tyreReminders).map((r) => r.setId)
+    for (const [i, c] of changes.entries())
+      await outbox.enqueue({ id: `c${i}`, entity: c.entity ?? 'tyres', action: c.action, vehicleId: 'v1', targetId: c.targetId ?? String(c.input.id ?? `c${i}`), input: c.input } as ChangeDraft)
+    const vehicle = { __typename: 'Vehicle', id: 'v1', name: 'Octavia', tyreReminders: rows }
+    const variables = operation === 'Welcome' ? { search: null, skip: 0, take: 24 } : { id: 'v1' }
+    const answer = await answerLocally(await deviceData.rows(), operation, variables, async (name) =>
+      name === 'VehicleCard' ? { vehicle }
+        : name === 'Welcome' ? { myVehicles: [vehicle], myVehicleCount: 1, vehicleTotal: 1 }
+          : name === 'VehicleTyres' && keptTyres ? { vehicleTyres: keptTyres } : undefined)
+    const card = operation === 'Welcome' ? (answer?.myVehicles as Record<string, unknown>[])[0] : answer?.vehicle
+    return ((card as { tyreReminders: { setId: string }[] }).tyreReminders).map((r) => r.setId)
   }
   const addPeriod = (id: string, from: string, until: string | null) => ({ action: 'addTyreInstallation', input: { id, vehicleId: 'v1', setId: 's2', from, until, pairOneFront: null } })
   const swapOnto = (setId: string, installationId: string) => ({ action: 'swapTyres', input: { vehicleId: 'v1', setId, day: '2026-11-10', pairOneFront: null, replace: false, installationId } })
@@ -694,14 +699,33 @@ describe("the home card's swap reminders follow the waiting tyre changes as the 
     expect(await cardRows([{ action: 'retireTyreSet', input: { id: 's2', day: '2026-11-20' } }])).toEqual(['s3'])
     expect(await cardRows([{ action: 'deleteTyreSet', input: { id: 's3' } }])).toEqual(['s2'])
   })
-  it('a swap the kept tyres can no longer take (another set on the car that day) leaves the row, as the tab does', async () => {
-    const overlap = { action: 'addTyreInstallation', input: { id: 'x1', vehicleId: 'v1', setId: 's1', from: '2026-11-01', until: null, pairOneFront: null } }
-    expect(await cardRows([overlap, addPeriod('x2', '2026-11-05', null)])).toEqual(['s2', 's3'])
+  it('a swap of the set the kept tyres can no longer take (another swap that day) leaves the row, as the tab does: no longer today\'s list', async () => {
+    const onASwapDay = { action: 'swapTyres', input: { vehicleId: 'v1', setId: 's2', day: '2026-03-28', pairOneFront: null, replace: false, installationId: 'x1' } }
+    expect(await cardRows([onASwapDay])).toEqual(['s2', 's3'])
+  })
+  it("an edit waiting on the Expenses tab that moves a swap's day by its fee hides the row its days now quiet, as the tab does", async () => {
+    // The winter set was on from 20 to 25 October, the summer set since; the summer swap's fee moved to 5 November keeps the winter set on
+    // the car past the 1st.
+    const withFee = tyres([
+      setOf('s2', 'Continental WinterContact', 'WINTER', [stay('r3', 's2', '2026-10-20', '2026-10-25'), stay('r2', 's2', '2025-11-15', '2026-03-28')], SEASON),
+      setOf('s3', 'Spare winter', 'WINTER', [], SEASON),
+      setOf('s1', 'Michelin Primacy 4', 'SUMMER', [stay('r4', 's1', '2026-10-25', null), stay('r1', 's1', '2026-03-28', '2026-10-20')], null),
+    ], [{ ...line('r4', 's1', '2026-10-25'), expenseId: 'e4', amount: 20, currency: 'EUR' }, line('r3', 's2', '2026-10-20'), line('r1', 's1', '2026-03-28'), line('r2', 's2', '2025-11-15')])
+    const moved = { entity: 'expenses', action: 'update', targetId: 'e4', input: { id: 'e4', date: '2026-11-05', title: 'Swap: Michelin Primacy 4', amount: 20, currency: 'EUR' } }
+    expect(await cardRows([moved], withFee)).toEqual(['s3'])
+  })
+  it("the home list's cards follow the same rule as one card", async () => {
+    expect(await cardRows([addPeriod('w1', '2026-11-03', '2026-11-20')], kept(), ROWS, 'Welcome')).toEqual(['s3'])
+    expect(await cardRows([{ action: 'retireTyreSet', input: { id: 's2', day: '2026-11-20' } }, { action: 'unretireTyreSet', input: { id: 's2' } }], kept(), ROWS, 'Welcome')).toEqual(['s2', 's3'])
   })
   it('without kept tyres, or for a set they do not hold, or a row without its season, today\'s list decides', async () => {
     expect(await cardRows([swapOnto('s2', 'n12')], null)).toEqual(['s3'])
     expect(await cardRows([addPeriod('n13', '2026-11-10', null)], null)).toEqual(['s2', 's3'])
     expect(await cardRows([{ action: 'retireTyreSet', input: { id: 's9', day: '2026-11-20' } }], kept(), [...ROWS, row('s9', 'Not kept')])).toEqual(['s2', 's3'])
     expect(await cardRows([swapOnto('s2', 'n14')], kept(), [row('s2', 'Continental WinterContact', undefined)])).toEqual([])
+    // Kept by an older build in another shape (days, not lines): as none.
+    const older = { ...kept(), entries: undefined }
+    expect(await cardRows([swapOnto('s2', 'n15')], older)).toEqual(['s3'])
+    expect(await cardRows([addPeriod('n16', '2026-11-10', null)], older)).toEqual(['s2', 's3'])
   })
 })

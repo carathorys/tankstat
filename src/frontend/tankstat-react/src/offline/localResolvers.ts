@@ -441,12 +441,14 @@ async function remindersOf(vehicleId: string, base: unknown, kept: Kept) {
   const rows = Array.isArray(base) ? (base as Record<string, unknown>[]) : []
   if (rows.length === 0) return rows
   const changes = outbox.changes.filter((c) => c.entity === 'tyres' && c.vehicleId === vehicleId)
-  if (changes.length === 0) return rows
+  // What the replay takes, as the tab's: the tyre changes and the expense edits that move a line (a swap's fee moved to another day moves
+  // the swap, and with it the days of the set before it).
+  const waiting = outbox.changes.filter((c) => touchesTyres(c) && c.vehicleId === vehicleId)
+  if (changes.length === 0 && waiting.length === 0) return rows
   const lastDismissal = (setId: string) =>
     changes.filter((c) => (c.action === 'dismissTyreReminder' || c.action === 'restoreTyreReminder') && String(c.input?.id ?? '') === setId).sort((a, b) => a.seq - b.seq).at(-1)
   // The replay, only for a vehicle whose tyre changes wait, over the kept tyres when there are any in today's shape.
   const keptTyres = (await kept('VehicleTyres', { vehicleId }))?.vehicleTyres as Tyres | null | undefined
-  const waiting = outbox.changes.filter((c) => touchesTyres(c) && c.vehicleId === vehicleId)
   const before = keptTyres && isCurrentShape(keptTyres) && waiting.length > 0 ? keptTyres : undefined
   const today = todayIso()
   const after = before && replayTyres(before, waiting, today).tyres
