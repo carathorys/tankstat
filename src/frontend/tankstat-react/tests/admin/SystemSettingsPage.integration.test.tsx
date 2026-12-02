@@ -378,6 +378,30 @@ it("a choice's problem goes once another value is chosen, and the next refused s
   await waitFor(() => expect(level).toHaveAccessibleDescription(expect.stringContaining(problem)))
 })
 
+it("a stored secret's problem goes once Remove the stored value is ticked, which takes the field out of use (#321)", async () => {
+  const ui = userEvent.setup()
+  const before = fixture({ mode: 'Oidc' }) // the OIDC secret is used only then
+  before.groups[0].settings[3] = setting({ key: 'Auth:Oidc:ClientSecret', kind: 'SECRET', isSecret: true, isSet: true, source: 'FILE' })
+  settingsServer(before)
+  const problem = 'Auth:Oidc:ClientSecret is not accepted by the provider.'
+  server.use(
+    graphql.mutation('UpdateSystemSettings', () =>
+      HttpResponse.json(gqlError('The settings cannot be used as they are.', 'VALIDATION_FAILED', 'settings.invalid', { problems: [problem] })),
+    ),
+  )
+  renderWithApollo(<App />, '/admin/settings')
+
+  const auth = await group('Sign-in')
+  const secret = auth.getByLabelText('OIDC client secret')
+  await ui.type(secret, 'zzzz-new')
+  await ui.click(auth.getByRole('button', { name: 'Save changes' }))
+  await waitFor(() => expect(secret).toHaveAccessibleDescription(expect.stringContaining(problem)))
+
+  await ui.click(auth.getByRole('checkbox', { name: 'Remove the stored value' }))
+  expect(secret).not.toHaveAccessibleDescription(expect.stringContaining(problem))
+  expect(secret).not.toHaveAttribute('aria-invalid', 'true')
+})
+
 it('changing the sign-in mode asks once more and says the way back', async () => {
   const ui = userEvent.setup()
   const calls = settingsServer(fixture({ modeEditable: true }))

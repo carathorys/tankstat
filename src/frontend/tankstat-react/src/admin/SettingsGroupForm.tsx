@@ -198,7 +198,10 @@ export function SettingsGroupForm({
                 set(s.key, value)
                 if (problemAt.has(s.key) && !changed.has(s.key)) setChangedSince({ error, keys: new Set([...changed, s.key]) })
               }}
-              onClear={(removed) => clear(s.key, removed)}
+              onClear={(removed) => {
+                clear(s.key, removed)
+                if (problemAt.has(s.key) && !changed.has(s.key)) setChangedSince({ error, keys: new Set([...changed, s.key]) })
+              }}
             />
           ))}
         {/* No sign-in hands everything to whoever reaches the server: said as soon as it is chosen, and while it runs so. Part of the page,
