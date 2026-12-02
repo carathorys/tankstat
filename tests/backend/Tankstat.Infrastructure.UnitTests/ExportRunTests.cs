@@ -195,6 +195,78 @@ public sealed partial class BackupImportRunTests
         Assert.Equal(ExportState.Cancelled, files.Records().Single(r => r.Id == second.Id).State);
     }
 
+    /// <summary>A writer that finishes, then runs <see cref="AtTheEnd"/> just before it returns: past its own last look at the token.</summary>
+    private sealed class LateStop : IExportWriter
+    {
+        public Action? AtTheEnd;
+
+        public Task<ExportWritten> WriteAsync(ExportWriteRequest request, Action<ExportProgress> progress, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            progress(new ExportProgress(1, request.Cars.Count, 3, 3));
+            AtTheEnd?.Invoke();
+            return Task.FromResult(new ExportWritten(10, request.Cars.Count, new Dictionary<string, long>()));
+        }
+    }
+
+    /// <summary>The exports' folder, failing to save any record that says how an export ended.</summary>
+    private sealed class EndNotSaved(IExportFiles inner) : IExportFiles
+    {
+        public IReadOnlyList<ExportRecord> Records() => inner.Records();
+
+        public void Save(ExportRecord record)
+        {
+            if (record.State != ExportState.Building) throw new IOException("Zzcanary: the disk is full.");
+            inner.Save(record);
+        }
+
+        public string FileOf(Guid id) => inner.FileOf(id);
+        public Stream? OpenRead(Guid id) => inner.OpenRead(id);
+        public void DeleteFile(Guid id) => inner.DeleteFile(id);
+        public void DeleteRecord(Guid id) => inner.DeleteRecord(id);
+        public void RemovePartials() => inner.RemovePartials();
+    }
+
+    [Fact]
+    public async Task AStop_AfterTheWriterReturned_ButBeforeTheRecordSaysReady_IsACancel_AndTheEarlierExportStays()
+    {
+        var writer = new LateStop();
+        var here = ExportInstance("export-late-stop", writer);
+        var anna = await PersonAsync(here, "Anna");
+        var golf = await CarWithFillsAsync(here, anna, "Golf");
+        var earlier = new ExportRecord(Guid.NewGuid(), anna.Id, ExportState.Ready, ["Golf"], false, _clock.GetUtcNow(), _clock.GetUtcNow(), _clock.GetUtcNow().AddHours(24), Bytes: 10);
+        here.Get<IExportFiles>().Save(earlier);
+        bool? answered = null;
+        writer.AtTheEnd = () => answered = here.Get<ExportRunner>().Cancel(anna.Id);
+
+        var started = (await StartExportAsync(here, anna, golf)).Record;
+        await here.Get<ExportRunner>().WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        // The cancel said true, so it is one: nothing of this export is kept, and the earlier one is not replaced.
+        Assert.True(answered);
+        var files = here.Get<IExportFiles>();
+        Assert.Equal(ExportState.Cancelled, files.Records().Single(r => r.Id == started.Id).State);
+        Assert.Null(files.OpenRead(started.Id));
+        Assert.Equal(ExportState.Ready, files.Records().Single(r => r.Id == earlier.Id).State);
+    }
+
+    [Fact]
+    public async Task AnEnd_ThatCannotBeSaved_IsAnError_ByItsTypeOnly_AndTheRunStillEnds()
+    {
+        var here = ExportInstance("export-end-not-saved", new StuckWriter(fail: true), more: services => services
+            .AddSingleton<IExportFiles>(sp => new EndNotSaved(ActivatorUtilities.CreateInstance<ExportFiles>(sp))));
+        var anna = await PersonAsync(here, "Anna");
+        var golf = await CarWithFillsAsync(here, anna, "Golf");
+        var started = (await StartExportAsync(here, anna, golf)).Record;
+
+        // The run's task ends without a fault, and the runner no longer holds it.
+        await here.Get<ExportRunner>().WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(here.Get<ExportRunner>().IsRunning(started.Id));
+        var error = Assert.Single(here.Log.From<ExportRunner>(), e => e.Level >= LogLevel.Error && e.Values.TryGetValue("Failure", out var failure) && Equals(failure, "IOException"));
+        Assert.Null(error.Exception);
+        Assert.DoesNotContain(here.Log.AtLeast(LogLevel.Warning), e => e.Message.Contains("Zzcanary", StringComparison.Ordinal));
+    }
+
     [Fact]
     public async Task AnExport_IsBuilt_Kept_ReplacedByTheNext_DeletedAfterItsHours_AndThoseItConcernsAreTold()
     {
