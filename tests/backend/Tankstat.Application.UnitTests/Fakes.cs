@@ -1333,5 +1333,4 @@ public sealed class FakeExports : Tankstat.Application.Exports.IExportFiles, Tan
     public void Forget(Guid ownerId) => Forgotten.Add(ownerId);
     public DateTimeOffset Since => DateTimeOffset.MinValue;
     public Tankstat.Application.Exports.ExportProgress? ProgressOf(Guid id) => null;
-    public bool IsRunning(Guid id) => false;
 }
