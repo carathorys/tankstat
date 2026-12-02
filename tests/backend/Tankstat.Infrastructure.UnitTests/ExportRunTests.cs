@@ -1,5 +1,6 @@
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 using Tankstat.Application;
 using Tankstat.Application.Auth;
 using Tankstat.Application.Exports;
@@ -29,7 +30,67 @@ public sealed partial class BackupImportRunTests
         }
     }
 
-    private TestDatabase ExportInstance(string name, IExportWriter? writer = null, bool enabled = true)
+    /// <summary>
+    /// The exports' folder, holding a run in the window #399 found: the first look at the records after a Ready one is saved (the run's own,
+    /// before it deletes the earlier file and tells anyone) waits until released.
+    /// </summary>
+    private sealed class HeldFiles(IExportFiles inner) : IExportFiles
+    {
+        public readonly ManualResetEventSlim InWindow = new(), Release = new();
+        /// <summary>When set, the held look fails with this text once released: something unexpected after the record said ready.</summary>
+        public volatile string? FailOnRelease;
+        private volatile bool _armed;
+
+        public IReadOnlyList<ExportRecord> Records()
+        {
+            if (_armed)
+            {
+                _armed = false;
+                InWindow.Set();
+                Release.Wait(TimeSpan.FromSeconds(30));
+                if (FailOnRelease is { } text) throw new InvalidOperationException(text);
+            }
+            return inner.Records();
+        }
+
+        public void Save(ExportRecord record)
+        {
+            inner.Save(record);
+            if (record.State == ExportState.Ready && !InWindow.IsSet) _armed = true;
+        }
+
+        public string FileOf(Guid id) => inner.FileOf(id);
+        public Stream? OpenRead(Guid id) => inner.OpenRead(id);
+        public void DeleteFile(Guid id) => inner.DeleteFile(id);
+        public void DeleteRecord(Guid id) => inner.DeleteRecord(id);
+        public void RemovePartials() => inner.RemovePartials();
+    }
+
+    /// <summary>The real writer for the first export, then one that waits for its cancel.</summary>
+    private sealed class FirstOnly(IExportWriter real) : IExportWriter
+    {
+        private int _calls;
+
+        public async Task<ExportWritten> WriteAsync(ExportWriteRequest request, Action<ExportProgress> progress, CancellationToken ct)
+        {
+            if (Interlocked.Increment(ref _calls) == 1) return await real.WriteAsync(request, progress, ct);
+            progress(new ExportProgress(1, request.Cars.Count, 0, 3));
+            await Task.Delay(Timeout.Infinite, ct);
+            throw new InvalidOperationException("Not reached.");
+        }
+    }
+
+    private (TestDatabase Here, HeldFiles Held) HeldInstance(string name)
+    {
+        HeldFiles? held = null;
+        var here = ExportInstance(name, more: services => services
+            .AddSingleton<IExportFiles>(sp => held = new HeldFiles(ActivatorUtilities.CreateInstance<ExportFiles>(sp)))
+            .AddSingleton<IExportWriter>(sp => new FirstOnly(ActivatorUtilities.CreateInstance<ExportWriter>(sp))));
+        here.Get<IExportFiles>();
+        return (here, held!);
+    }
+
+    private TestDatabase ExportInstance(string name, IExportWriter? writer = null, bool enabled = true, Action<IServiceCollection>? more = null)
     {
         var database = new TestDatabase(new Dictionary<string, string?>
         {
@@ -40,6 +101,7 @@ public sealed partial class BackupImportRunTests
         {
             services.AddSingleton<ICurrentUser>(_user).AddSingleton<TimeProvider>(_clock);
             if (writer is not null) services.AddSingleton(writer);
+            more?.Invoke(services);
         });
         _databases.Add(database);
         return database;
@@ -78,6 +140,131 @@ public sealed partial class BackupImportRunTests
         Assert.True(runner.Cancel(anna.Id));
         await runner.WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
         Assert.False(runner.IsRunning(first.Id) || runner.IsRunning(second.Id));
+    }
+
+    [Fact]
+    public async Task OnceItsRecordSaysReady_TheRunIsNoLongerUnderWay_ItIsDeleted_NotCancelled_AndShowsNoProgress()
+    {
+        // #399: the run still deletes the earlier file and tells those concerned after its record says ready; held there, it is over.
+        var (here, held) = HeldInstance("export-window");
+        var anna = await PersonAsync(here, "Anna");
+        var golf = await CarWithFillsAsync(here, anna, "Golf");
+        await StartExportAsync(here, anna, golf);
+        Assert.True(held.InWindow.Wait(TimeSpan.FromSeconds(30)), "The run never reached the window.");
+
+        var mine = (await MyExportAsync(here, anna))!;
+        Assert.Equal(ExportState.Ready, mine.Record.State);
+        Assert.Null(mine.Progress);
+        Assert.False(await AsAsync(here, anna, sp => sp.GetRequiredService<ExportService>().CancelAsync(default)));
+        Assert.False(here.Get<ExportRunner>().IsRunning(mine.Record.Id));
+        Assert.True(await AsAsync(here, anna, sp => sp.GetRequiredService<ExportService>().DeleteAsync(default)));
+        Assert.Null(here.Get<IExportFiles>().OpenRead(mine.Record.Id));
+
+        held.Release.Set();
+        await here.Get<ExportRunner>().WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Null(await MyExportAsync(here, anna)); // the run never saved it again
+    }
+
+    [Fact]
+    public async Task ANewStart_WhileTheReadyRunStillTellsThoseConcerned_ThenAnError_NeverTurnsTheReadyExportIntoACancelledOne()
+    {
+        var (here, held) = HeldInstance("export-window-start");
+        var anna = await PersonAsync(here, "Anna");
+        var golf = await CarWithFillsAsync(here, anna, "Golf");
+        var first = (await StartExportAsync(here, anna, golf)).Record;
+        Assert.True(held.InWindow.Wait(TimeSpan.FromSeconds(30)), "The run never reached the window.");
+
+        // The new start asks the person's run under way to stop and takes its place in the runner: the ready one's stop comes too late.
+        var second = (await StartExportAsync(here, anna, golf)).Record;
+        var files = here.Get<IExportFiles>();
+        Assert.Equal(ExportState.Ready, files.Records().Single(r => r.Id == first.Id).State);
+
+        // Then something unexpected in the ready run, its stop asked for: the export stays as recorded, said by its type only.
+        held.FailOnRelease = "Zzcanary: Golf went wrong";
+        held.Release.Set();
+        bool Settled() => files.Records().SingleOrDefault(r => r.Id == first.Id)?.State != ExportState.Ready
+            || here.Log.From<ExportRunner>().Any(e => e.Level >= LogLevel.Warning);
+        for (var i = 0; i < 250 && !Settled(); i++) await Task.Delay(20);
+        Assert.Equal(ExportState.Ready, files.Records().Single(r => r.Id == first.Id).State);
+        Assert.Equal("InvalidOperationException", Assert.Single(here.Log.From<ExportRunner>(), e => e.Level >= LogLevel.Warning).Values["Failure"]);
+        Assert.DoesNotContain(here.Log.AtLeast(LogLevel.Warning), e => e.Message.Contains("Zzcanary", StringComparison.Ordinal) || e.Exception is not null);
+        Assert.True(here.Get<ExportRunner>().Cancel(anna.Id)); // the second, still being built, is under way
+        await here.Get<ExportRunner>().WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.Equal(ExportState.Ready, files.Records().Single(r => r.Id == first.Id).State);
+        await using (var kept = files.OpenRead(first.Id)) Assert.NotNull(kept);
+        Assert.Equal(ExportState.Cancelled, files.Records().Single(r => r.Id == second.Id).State);
+    }
+
+    /// <summary>A writer that finishes, then runs <see cref="AtTheEnd"/> just before it returns: past its own last look at the token.</summary>
+    private sealed class LateStop : IExportWriter
+    {
+        public Action? AtTheEnd;
+
+        public Task<ExportWritten> WriteAsync(ExportWriteRequest request, Action<ExportProgress> progress, CancellationToken ct)
+        {
+            ct.ThrowIfCancellationRequested();
+            progress(new ExportProgress(1, request.Cars.Count, 3, 3));
+            AtTheEnd?.Invoke();
+            return Task.FromResult(new ExportWritten(10, request.Cars.Count, new Dictionary<string, long>()));
+        }
+    }
+
+    /// <summary>The exports' folder, failing to save any record that says how an export ended.</summary>
+    private sealed class EndNotSaved(IExportFiles inner) : IExportFiles
+    {
+        public IReadOnlyList<ExportRecord> Records() => inner.Records();
+
+        public void Save(ExportRecord record)
+        {
+            if (record.State != ExportState.Building) throw new IOException("Zzcanary: the disk is full.");
+            inner.Save(record);
+        }
+
+        public string FileOf(Guid id) => inner.FileOf(id);
+        public Stream? OpenRead(Guid id) => inner.OpenRead(id);
+        public void DeleteFile(Guid id) => inner.DeleteFile(id);
+        public void DeleteRecord(Guid id) => inner.DeleteRecord(id);
+        public void RemovePartials() => inner.RemovePartials();
+    }
+
+    [Fact]
+    public async Task AStop_AfterTheWriterReturned_ButBeforeTheRecordSaysReady_IsACancel_AndTheEarlierExportStays()
+    {
+        var writer = new LateStop();
+        var here = ExportInstance("export-late-stop", writer);
+        var anna = await PersonAsync(here, "Anna");
+        var golf = await CarWithFillsAsync(here, anna, "Golf");
+        var earlier = new ExportRecord(Guid.NewGuid(), anna.Id, ExportState.Ready, ["Golf"], false, _clock.GetUtcNow(), _clock.GetUtcNow(), _clock.GetUtcNow().AddHours(24), Bytes: 10);
+        here.Get<IExportFiles>().Save(earlier);
+        bool? answered = null;
+        writer.AtTheEnd = () => answered = here.Get<ExportRunner>().Cancel(anna.Id);
+
+        var started = (await StartExportAsync(here, anna, golf)).Record;
+        await here.Get<ExportRunner>().WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+
+        // The cancel said true, so it is one: nothing of this export is kept, and the earlier one is not replaced.
+        Assert.True(answered);
+        var files = here.Get<IExportFiles>();
+        Assert.Equal(ExportState.Cancelled, files.Records().Single(r => r.Id == started.Id).State);
+        Assert.Null(files.OpenRead(started.Id));
+        Assert.Equal(ExportState.Ready, files.Records().Single(r => r.Id == earlier.Id).State);
+    }
+
+    [Fact]
+    public async Task AnEnd_ThatCannotBeSaved_IsAnError_ByItsTypeOnly_AndTheRunStillEnds()
+    {
+        var here = ExportInstance("export-end-not-saved", new StuckWriter(fail: true), more: services => services
+            .AddSingleton<IExportFiles>(sp => new EndNotSaved(ActivatorUtilities.CreateInstance<ExportFiles>(sp))));
+        var anna = await PersonAsync(here, "Anna");
+        var golf = await CarWithFillsAsync(here, anna, "Golf");
+        var started = (await StartExportAsync(here, anna, golf)).Record;
+
+        // The run's task ends without a fault, and the runner no longer holds it.
+        await here.Get<ExportRunner>().WhenIdleAsync().WaitAsync(TimeSpan.FromSeconds(10));
+        Assert.False(here.Get<ExportRunner>().IsRunning(started.Id));
+        var error = Assert.Single(here.Log.From<ExportRunner>(), e => e.Level >= LogLevel.Error && e.Values.TryGetValue("Failure", out var failure) && Equals(failure, "IOException"));
+        Assert.Null(error.Exception);
+        Assert.DoesNotContain(here.Log.AtLeast(LogLevel.Warning), e => e.Message.Contains("Zzcanary", StringComparison.Ordinal));
     }
 
     [Fact]

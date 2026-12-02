@@ -246,6 +246,22 @@ it("a car that is not the person's own, or exporting switched off, has no Export
   expect(screen.queryByRole('button', { name: 'Export this car' })).not.toBeInTheDocument()
 })
 
+it("a passphrase under the server's raised minimum is said at its field, whose hint takes the number (#321)", async () => {
+  const calls = setup({ startError: gqlError('Too short.', 'VALIDATION_FAILED', 'backup.passphraseTooShort', { min: 20 }) })
+  renderWithApollo(<ImportPage />, '/import?tab=export')
+  await userEvent.click(await screen.findByRole('checkbox', { name: 'Golf (ABC-123)' }))
+  const passphrase = screen.getByLabelText('Passphrase (optional)', { selector: 'input' })
+  await userEvent.type(passphrase, 'fifteen-letters')
+  await userEvent.type(screen.getByLabelText('Repeat the passphrase', { selector: 'input' }), 'fifteen-letters')
+  await userEvent.click(screen.getByRole('button', { name: 'Export' }))
+
+  await waitFor(() => expect(passphrase).toHaveFocus())
+  expect(passphrase).toHaveAttribute('aria-invalid', 'true')
+  expect(passphrase).toHaveAccessibleDescription(/^At least 20 characters\. .*A passphrase has at least 20 characters\./)
+  expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  expect(calls.starts).toEqual([]) // the fake records only the starts it takes
+})
+
 it('a refused start is said in the form', async () => {
   setup({ startError: gqlError('Exporting is switched off on this server.', 'FORBIDDEN', 'export.disabled') })
   renderWithApollo(<ImportPage />, '/import?tab=export')

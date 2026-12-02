@@ -27,6 +27,14 @@ internal sealed class ExportRunner(
         public ExportProgress? Progress { get; set; }
         public Task Task { get; set; } = Task.CompletedTask;
         public volatile bool Forgotten;
+        /// <summary>
+        /// Its record holds how it ended (ready, failed, cancelled): nothing is under way any more, so there is no cancel and no progress, and
+        /// the record is never saved again (#399). It stays in the table until it has told those concerned, so a deleted account still
+        /// reaches it (<see cref="Forget"/>).
+        /// </summary>
+        public volatile bool Ended;
+        /// <summary>Held while a cancel looks at <see cref="Ended"/> and while the run saves how it ended, so a cancel that answers true always is one.</summary>
+        public Lock Gate { get; } = new();
     }
 
     private readonly ConcurrentDictionary<Guid, Running> _byOwner = new();
@@ -49,8 +57,12 @@ internal sealed class ExportRunner(
     public bool Cancel(Guid ownerId)
     {
         if (!_byOwner.TryGetValue(ownerId, out var running)) return false;
-        StopRun(running);
-        return true;
+        lock (running.Gate)
+        {
+            if (running.Ended) return false;
+            StopRun(running);
+            return true;
+        }
     }
 
     public void Forget(Guid ownerId)
@@ -72,9 +84,10 @@ internal sealed class ExportRunner(
         }
     }
 
-    public ExportProgress? ProgressOf(Guid id) => _byOwner.Values.FirstOrDefault(r => r.Job.Record.Id == id)?.Progress;
+    public ExportProgress? ProgressOf(Guid id) => _byOwner.Values.FirstOrDefault(r => r.Job.Record.Id == id && !r.Ended)?.Progress;
 
-    public bool IsRunning(Guid id) => _byOwner.Values.Any(r => r.Job.Record.Id == id);
+    /// <summary>Whether an export of that id is under way (tests): one whose record says how it ended is not.</summary>
+    public bool IsRunning(Guid id) => _byOwner.Values.Any(r => r.Job.Record.Id == id && !r.Ended);
 
     /// <summary>Waits for every export under way (tests; a stop of the host).</summary>
     public Task WhenIdleAsync() => Task.WhenAll(_byOwner.Values.Select(r => r.Task));
@@ -84,12 +97,56 @@ internal sealed class ExportRunner(
         var (job, record) = (running.Job, running.Job.Record);
         try
         {
-            var written = await writer.WriteAsync(job.Request, p => running.Progress = p, running.Stop.Token);
-            var now = clock.GetUtcNow();
-            record = record with { State = ExportState.Ready, ReadyAt = now, KeptUntil = now + options.CurrentValue.Keep, Bytes = written.Bytes };
-            files.Save(record);
-            // Written and recorded: the person's earlier export goes now, never before; a newer one being built (it could not stop this one in
-            // time) stays. One that cannot be deleted now is no failure of this one: the sweep or the next export takes it.
+            try
+            {
+                var written = await writer.WriteAsync(job.Request, p => running.Progress = p, running.Stop.Token);
+                var now = clock.GetUtcNow();
+                var ready = record with { State = ExportState.Ready, ReadyAt = now, KeptUntil = now + options.CurrentValue.Keep, Bytes = written.Bytes };
+                lock (running.Gate)
+                {
+                    // A stop asked for before the record says ready is a cancel (#399), even one the writer no longer saw.
+                    running.Stop.Token.ThrowIfCancellationRequested();
+                    files.Save(ready);
+                    running.Ended = true;
+                }
+                record = ready; // only once saved: a failed save leaves no ready fields on the record that says so
+                logger.LogInformation("User {UserId} exported {Cars} cars in export {ExportId}: {Bytes} bytes, {Encryption}",
+                    record.OwnerId, written.Cars, record.Id, written.Bytes, record.Encrypted ? "encrypted" : "in plain");
+            }
+            // A stop, whatever it surfaced as (SqlClient reports a cancelled read as a SqlException); never one that came once the record
+            // said ready (#399): that export is kept.
+            catch (Exception) when (running.Stop.IsCancellationRequested && !running.Ended)
+            {
+                var interrupted = lifetime?.ApplicationStopping.IsCancellationRequested == true;
+                DeleteOwnFile(record.Id); // a stop that came after the file was moved into place: nothing of it is kept either
+                lock (running.Gate)
+                {
+                    files.Save(record with { State = interrupted ? ExportState.Interrupted : ExportState.Cancelled });
+                    running.Ended = true;
+                }
+                logger.LogInformation("Export {ExportId} of user {UserId} was {End}; nothing of it was kept", record.Id, record.OwnerId, interrupted ? "interrupted" : "cancelled");
+                return;
+            }
+            catch (Exception e) when (!running.Ended)
+            {
+                var key = e is KeyedException keyed ? keyed.Key : "export.failed";
+                record = record with { State = ExportState.Failed, FailureKey = key };
+                DeleteOwnFile(record.Id); // a failure after the file was moved into place (its record not saved) leaves no file the sweep never meets
+                lock (running.Gate)
+                {
+                    files.Save(record);
+                    running.Ended = true;
+                }
+                // The type only: a database error quotes values, here someone's cars.
+                logger.LogError("Export {ExportId} of user {UserId} failed ({Failure}); nothing of it was kept", record.Id, record.OwnerId, e.GetType().Name);
+                logger.LogDebug(e, "Export {ExportId}: the failure", record.Id);
+                if (!running.Forgotten) await TellAsync(n => n.FailedAsync(record, CancellationToken.None), record); // a deleted account is told nothing
+                return;
+            }
+
+            // Ready and recorded: from here the run never saves the record again (the person may delete it meanwhile, #399). The person's
+            // earlier export goes now, never before; a newer one being built (it could not stop this one in time) stays. One that cannot be
+            // deleted now is no failure of this one: the sweep or the next export takes it.
             try
             {
                 foreach (var old in files.Records().Where(r => r.OwnerId == record.OwnerId && r.Id != record.Id && r.State != ExportState.Building))
@@ -102,28 +159,20 @@ internal sealed class ExportRunner(
             {
                 logger.LogWarning("Export {ExportId} is ready, but the earlier export could not be deleted ({Failure})", record.Id, e.GetType().Name);
             }
-            logger.LogInformation("User {UserId} exported {Cars} cars in export {ExportId}: {Bytes} bytes, {Encryption}",
-                record.OwnerId, written.Cars, record.Id, written.Bytes, record.Encrypted ? "encrypted" : "in plain");
             if (!running.Forgotten) await TellAsync(n => n.ReadyAsync(record, CancellationToken.None), record);
         }
-        // A stop, whatever it surfaced as (SqlClient reports a cancelled read as a SqlException).
-        catch (Exception) when (running.Stop.IsCancellationRequested)
+        // Something unexpected after the record said how it ended: the export stays as recorded, never rewritten (#399).
+        catch (Exception e) when (running.Ended)
         {
-            var interrupted = lifetime?.ApplicationStopping.IsCancellationRequested == true;
-            DeleteOwnFile(record.Id); // a stop that came after the file was moved into place: nothing of it is kept either
-            files.Save(record with { State = interrupted ? ExportState.Interrupted : ExportState.Cancelled });
-            logger.LogInformation("Export {ExportId} of user {UserId} was {End}; nothing of it was kept", record.Id, record.OwnerId, interrupted ? "interrupted" : "cancelled");
+            // The type only: an error can quote values, here someone's cars.
+            logger.LogWarning("Export {ExportId} ended as recorded, but what came after it failed ({Failure})", record.Id, e.GetType().Name);
+            logger.LogDebug(e, "Export {ExportId}: what failed after its end", record.Id);
         }
+        // How it ended could not be saved (the folder failing as it ended, say): its record still says building until a restart's sweep.
         catch (Exception e)
         {
-            var key = e is KeyedException keyed ? keyed.Key : "export.failed";
-            record = record with { State = ExportState.Failed, FailureKey = key };
-            DeleteOwnFile(record.Id); // a failure after the file was moved into place (its record not saved) leaves no file the sweep never meets
-            files.Save(record);
-            // The type only: a database error quotes values, here someone's cars.
-            logger.LogError("Export {ExportId} of user {UserId} failed ({Failure}); nothing of it was kept", record.Id, record.OwnerId, e.GetType().Name);
-            logger.LogDebug(e, "Export {ExportId}: the failure", record.Id);
-            if (!running.Forgotten) await TellAsync(n => n.FailedAsync(record, CancellationToken.None), record); // a deleted account is told nothing
+            logger.LogError("Export {ExportId} of user {UserId} ended, but how could not be recorded ({Failure})", record.Id, record.OwnerId, e.GetType().Name);
+            logger.LogDebug(e, "Export {ExportId}: the failure to record its end", record.Id);
         }
         finally
         {
@@ -179,7 +228,7 @@ internal sealed class ExportRunner(
 
     public async Task StopAsync(CancellationToken cancellationToken)
     {
-        foreach (var running in _byOwner.Values) running.Stop.Cancel();
+        foreach (var running in _byOwner.Values) StopRun(running); // one ending meanwhile has disposed of its token source
         await WhenIdleAsync().WaitAsync(cancellationToken).ConfigureAwait(ConfigureAwaitOptions.SuppressThrowing);
     }
 }
