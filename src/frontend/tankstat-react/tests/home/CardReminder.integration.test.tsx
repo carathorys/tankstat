@@ -8,6 +8,8 @@ import { graphql } from '../support/graphql.ts'
 import { fakeExpenseBackend, fakeLogBackend, fakeRecurring, fakeRecurringBackend, fakeVehicle, fakeVehicleBackend, healthHandler, renderWithApollo, sessionHandler, stubViewport, type FakeVehicle } from '../support/mocks.tsx'
 import { answered, server } from '../support/server.ts'
 import { fakeTyres, tyreSummer, tyreWinter } from '../support/tyres.ts'
+import { findDateField, typeDate } from '../support/dates.ts'
+import { dayIso } from '../../src/forms/dates.ts'
 
 // The swap reminder's row on a home card (#292): after the schedules, with Swap and Not this season for whoever may log.
 
@@ -25,11 +27,11 @@ const reminder = (over: Partial<FakeVehicle['tyreReminders'][number]> = {}): Fak
 const overdue = (id: string, title: string) =>
   fakeRecurring({ id, title, status: { state: 'OVERDUE', limit: 'TIME', dueDate: '2026-01-01', dueOdometer: null, daysLeft: -10, distanceLeft: null } })
 
-function setup(vehicle = fakeVehicle({ tyreReminders: [reminder()] })) {
+function setup(vehicle = fakeVehicle({ tyreReminders: [reminder()] }), sets = [tyreSummer, { ...tyreWinter, reminder: SEASON }]) {
   stubViewport('desktop')
   const backend = fakeVehicleBackend([vehicle])
   const first = backend.state.vehicles[0]
-  const tyres = fakeTyres([tyreSummer, { ...tyreWinter, reminder: SEASON }])
+  const tyres = fakeTyres(sets)
   // The server's card follows a tyre change: the row leaves once its set is fitted or dismissed, and is back when that is undone.
   const leaves = (name: string) => graphql.mutation(name, () => void (first.tyreReminders = []))
   const returns = graphql.mutation('RestoreTyreReminder', () => void (first.tyreReminders = [reminder()]))
@@ -120,4 +122,33 @@ it('a cancelled swap hands the focus back to the row’s button, and the row sta
   await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   expect(screen.getByText('Time to swap')).toBeInTheDocument()
   await waitFor(() => expect(swap).toHaveFocus())
+})
+
+it('out of reach, a period added from the Tyres tab\'s History that puts the set on the car takes the row away from the home card (#342)', async () => {
+  // Days relative to today: the device judges with its own date. The summer set came off two days ago, a gap since.
+  const day = (offset: number) => dayIso(new Date(Date.now() + offset * 86_400_000))
+  const summerOff = { ...tyreSummer, onTheCar: false, installations: [{ ...tyreSummer.installations[0], until: day(-2) }] }
+  const { ui } = setup(undefined, [summerOff, { ...tyreWinter, reminder: SEASON }])
+  expect(rows(await card()).some((row) => row.textContent?.includes('Time to swap'))).toBe(true)
+
+  // The car's tyres are kept by opening its Tyres tab (a download keeps them too), in the app.
+  await ui.click(within(await card()).getByRole('link', { name: 'Open Octavia' }))
+  await ui.click(await screen.findByRole('tab', { name: 'Tyres' }))
+  await screen.findByRole('article', { name: 'Continental WinterContact' })
+  await answered()
+  act(() => connectivity.failed())
+
+  await ui.click(within(screen.getByRole('article', { name: 'Continental WinterContact' })).getByRole('button', { name: 'History' }))
+  const history = await screen.findByRole('dialog', { name: 'Continental WinterContact' })
+  await ui.click(within(history).getByRole('button', { name: 'Add an installation' }))
+  const add = await screen.findByRole('dialog', { name: 'Add an installation' })
+  await typeDate(ui, await findDateField(/First day on the car/, add), day(-1)) // the day it came off left empty: on the car now
+  await ui.click(within(add).getByRole('button', { name: 'Save' }))
+  await waitFor(() => expect(outbox.changes).toMatchObject([{ entity: 'tyres', action: 'addTyreInstallation', input: { setId: 's2', until: null } }]))
+  await ui.keyboard('{Escape}')
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+
+  await ui.click(screen.getByRole('link', { name: 'Home' }))
+  await card()
+  expect(screen.queryByText('Time to swap')).not.toBeInTheDocument()
 })
