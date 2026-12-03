@@ -21,6 +21,7 @@
   <ItemGroup>
     <None Include="..\contracts\tyre-swaps\*.json" LinkBase="contracts\tyre-swaps" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\contracts\tyre-places\*.json" LinkBase="contracts\tyre-places" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\contracts\tyre-reminder\*.json" LinkBase="contracts\tyre-reminder" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 
   <ItemGroup>

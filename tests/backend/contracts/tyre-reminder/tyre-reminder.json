@@ -1,0 +1,16 @@
+{
+  "_comment": "The swap reminder's own-period clause (#292, #342): a set is quiet for its season once a period of its own began by 'today' and runs past the season's 1st ('until' null: still on the car; ending on the 1st itself does not count). Read by the server (Domain TyreReminderContractTests, over TyreReminder.DueSeason, which also checks that the month and the day give 'season') and by the device (frontend TyreReplay.unit, over quietFor in src/tyres/replay.ts, which takes the season as the server gave it), so a period kept offline clears a reminder as the server will. Only a winter set (month 11) with nothing else on the car and nothing dismissed: the server's other reasons are its own. 'quiet' false = still due for 'season'.",
+  "cases": [
+    { "name": "never fitted", "month": 11, "today": "2026-12-02", "season": "2026-11-01", "own": [], "quiet": false },
+    { "name": "last season's period ended in March", "month": 11, "today": "2026-12-02", "season": "2026-11-01", "own": [["2025-11-15", "2026-03-28"]], "quiet": false },
+    { "name": "a period ending on the season's 1st itself", "month": 11, "today": "2026-12-02", "season": "2026-11-01", "own": [["2026-10-20", "2026-11-01"]], "quiet": false },
+    { "name": "a period ending the day after the season's 1st", "month": 11, "today": "2026-12-02", "season": "2026-11-01", "own": [["2026-10-20", "2026-11-02"]], "quiet": true },
+    { "name": "a period inside the season, already over", "month": 11, "today": "2026-12-02", "season": "2026-11-01", "own": [["2026-11-03", "2026-11-20"]], "quiet": true },
+    { "name": "a period beginning today", "month": 11, "today": "2026-12-02", "season": "2026-11-01", "own": [["2026-12-02", "2026-12-10"]], "quiet": true },
+    { "name": "a period beginning tomorrow (logged ahead)", "month": 11, "today": "2026-12-02", "season": "2026-11-01", "own": [["2026-12-03", "2026-12-10"]], "quiet": false },
+    { "name": "on the car since before the season", "month": 11, "today": "2026-12-02", "season": "2026-11-01", "own": [["2026-10-25", null]], "quiet": true },
+    { "name": "on the car since a day in the season", "month": 11, "today": "2026-12-02", "season": "2026-11-01", "own": [["2026-11-10", null]], "quiet": true },
+    { "name": "across the new year, fitted in the season and off again", "month": 11, "today": "2027-03-20", "season": "2026-11-01", "own": [["2026-11-12", "2027-03-15"]], "quiet": true },
+    { "name": "off before the 1st, among older periods", "month": 11, "today": "2026-12-02", "season": "2026-11-01", "own": [["2025-11-15", "2026-03-28"], ["2026-10-02", "2026-10-30"]], "quiet": false }
+  ]
+}

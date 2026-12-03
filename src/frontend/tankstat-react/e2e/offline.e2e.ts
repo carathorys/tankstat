@@ -1,4 +1,4 @@
-import { expect, test, type BrowserContext, type Page } from '@playwright/test'
+import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
 import { addDueRecurring, addVehicle, graphql, logRefueling, openVehicle, pageLoaded, signIn, signInAsNewUser } from './support/app.ts'
 import { expectSoundLayout } from './support/layout.ts'
 
@@ -8,6 +8,22 @@ import { expectSoundLayout } from './support/layout.ts'
  * is not available offline yet." in a dialog it opened (#290's CI). The worker claims the page once it is active (`clientsClaim`), and it
  * activates only after its install stored every file, so an active worker controlling the page means everything is there.
  */
+/** Types a day into a date field (the MUI X field's sections in the order the language shows them), as `tyres.e2e.ts` does. */
+async function typeDate(page: Page, field: Locator, iso: string) {
+  const [year, month, day] = iso.split('-')
+  const sections = field.getByRole('spinbutton')
+  await expect(sections.first()).toBeVisible() // the picker comes in a chunk of its own
+  const digits: string[] = []
+  for (let i = 0; i < (await sections.count()); i++) {
+    const label = ((await sections.nth(i).getAttribute('aria-label')) ?? '').toLowerCase()
+    digits.push(label.includes('year') ? year : label.includes('month') ? month : day)
+  }
+  await sections.first().click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await page.keyboard.press('Backspace')
+  await page.keyboard.type(digits.join(''))
+}
+
 async function goOffline(page: Page, context: BrowserContext) {
   await page.waitForFunction(async () => {
     const registration = await navigator.serviceWorker?.ready
@@ -537,6 +553,69 @@ test('a swap made offline from the home card hides its row at once, and reaches 
   await swap.getByRole('button', { name: 'Swap tyres' }).click()
   await expect(swap).toBeHidden()
   await expect(page.getByText('Saved on this device · syncs when online.')).toBeVisible()
+  await expect(card.getByText('Time to swap')).toBeHidden()
+  await expectSoundLayout(page)
+
+  await context.setOffline(false)
+  await expect
+    .poll(
+      async () => {
+        const data = await graphql<{ vehicleTyres: { sets: { onTheCar: boolean; set: { name: string } }[] } }>(
+          page,
+          'query($v: UUID!) { vehicleTyres(vehicleId: $v) { sets { onTheCar set { name } } } }',
+          { v: vehicle.id },
+        )
+        return data.vehicleTyres.sets.filter((s) => s.onTheCar).map((s) => s.set.name)
+      },
+      { timeout: 60_000 },
+    )
+    .toEqual(['Continental WinterContact'])
+})
+
+test('a period added offline in a set\'s History, on the car from yesterday, hides the swap row on the tab and the home card at once (#342)', async ({ page, context, isMobile }) => {
+  test.setTimeout(120_000)
+  await signInAsNewUser(page)
+  const vehicle = await addVehicle(page)
+  // Days as the server's UTC date; the period starts yesterday, never today, so the device never sees it as tomorrow.
+  const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10)
+  await logRefueling(page, vehicle.id, { date: day(60), volume: 35, odometer: 1000 })
+  const addSet = 'mutation($i: AddTyreSetInput!) { addTyreSet(input: $i) { sets { set { id name } } } }'
+  const set = { vehicleId: vehicle.id, size: null, madeWeek: null, madeYear: null, roughDistance: 0, replace: false }
+  const added = await graphql<{ addTyreSet: { sets: { set: { id: string; name: string } }[] } }>(page, addSet,
+    { i: { ...set, name: 'Michelin Primacy 4', season: 'SUMMER', since: day(400), fitted: false, day: day(60), reminderMonth: 0 } })
+  const summer = added.addTyreSet.sets.find((s) => s.set.name === 'Michelin Primacy 4')!.set.id
+  // The summer set was on the car until two days ago: a gap since, so a period of the winter set from yesterday fits.
+  await graphql(page, 'mutation($i: AddTyreInstallationInput!) { addTyreInstallation(input: $i) { vehicleId } }', { i: { setId: summer, from: day(60), until: day(2), pairOneFront: null } })
+  // Reminded from this month (the server's UTC one), so the row is there whatever day the test runs.
+  await graphql(page, addSet, { i: { ...set, name: 'Continental WinterContact', season: 'WINTER', since: day(400), fitted: false, day: day(0), reminderMonth: new Date().getUTCMonth() + 1 } })
+
+  await page.goto('/account')
+  await pageLoaded(page)
+  await page.getByRole('button', { name: 'Download now' }).click()
+  await expect(page.getByText('Downloaded.')).toBeVisible({ timeout: 30_000 })
+  await page.goto(`/vehicles/${vehicle.id}?tab=tyres`)
+  await pageLoaded(page)
+  await expect(page.getByText('Time to fit the winter tyres').first()).toBeVisible()
+
+  await goOffline(page, context)
+  const winter = page.getByRole('article', { name: 'Continental WinterContact' })
+  await winter.getByRole('button', { name: 'History' }).click()
+  const history = page.getByRole('dialog', { name: 'Continental WinterContact' })
+  await history.getByRole('button', { name: 'Add an installation' }).click()
+  const add = page.getByRole('dialog', { name: 'Add an installation' })
+  await expect(add.getByText(/^You are offline\./)).toBeVisible()
+  await typeDate(page, add.getByRole('group', { name: /First day on the car/ }), day(1)) // the day it came off left empty: on the car now
+  await add.getByRole('button', { name: 'Save' }).click()
+  await expect(add).toBeHidden()
+  await page.keyboard.press('Escape')
+  await expect(history).toBeHidden()
+  await expect(page.getByText('Time to fit the winter tyres')).toHaveCount(0)
+
+  // Home, in the app (a reload would need the server): the card's row is gone too.
+  if (isMobile) await page.getByRole('button', { name: 'Show menu' }).click()
+  await page.getByRole('link', { name: 'Home', exact: true }).click()
+  const card = page.getByRole('link', { name: `Open ${vehicle.name}` }).locator('xpath=ancestor::li[1]')
+  await expect(card).toBeVisible()
   await expect(card.getByText('Time to swap')).toBeHidden()
   await expectSoundLayout(page)
 

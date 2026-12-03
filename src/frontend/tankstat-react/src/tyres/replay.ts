@@ -1,3 +1,4 @@
+import { todayIso } from '../forms/dates.ts'
 import { ownMonths, ownReminderMonth, reminderMonthOf } from './tyreMonths.ts'
 import { expenseTyreOf as tyreDetailsOf, type Change } from '../offline/changes.ts'
 import { isTyreAction } from '../offline/tyreChanges.ts'
@@ -714,20 +715,48 @@ function tyresOf(base: Tyres, m: Model, setId: string, touched: Set<string>): Ty
 const sameInstallation = (a: InstallationState | undefined, b: InstallationState) => !!a && a.from === b.from && a.until === b.until && a.pairOneFront === b.pairOneFront && a.setId === b.setId
 
 /**
+ * What `quietFor` reads: the sets, and every live period with its set. Built alike from the replay's model and from a kept answer
+ * (`quietViewOf`), so before and after a replay differ only by the changes waiting.
+ */
+export interface QuietView {
+  sets: readonly { set: Pick<SetInfo['set'], 'id' | 'season' | 'isRetired' | 'reminderDismissedFor'> }[]
+  installations: readonly { setId: string; from: string; until: string | null }[]
+}
+
+export const quietViewOf = (tyres: Tyres): QuietView => ({ sets: tyres.sets, installations: tyres.sets.flatMap((s) => s.installations.map((x) => x.installation)) })
+
+/**
+ * Whether a set's swap reminder for `season` (the server's, never worked out here) is over by now (#292, #342): the device never makes a
+ * set due, it only clears one. Over when the set is gone or retired; on the car; has a period of its own that began by `today` and runs
+ * past the season's 1st (the server's own clause, `TyreReminder.DueSeason`: one ending on the 1st itself does not count; pinned by the
+ * `tyre-reminder` contract); a set of its season is on the car; or the season was dismissed. It never reads the kept `reminder`, which
+ * may be older than the row it judges. `today` is the device's date, the server's its UTC one: a few hours apart around midnight at most.
+ */
+export function quietFor(view: QuietView, setId: string, season: string, today: string): boolean {
+  const info = view.sets.find((s) => s.set.id === setId)
+  if (!info || info.set.isRetired) return true
+  const own = view.installations.filter((x) => x.setId === setId)
+  if (own.some((x) => x.until === null)) return true
+  if (own.some((x) => x.from <= today && (x.until === null || x.until > season))) return true
+  const seasonOf = new Map(view.sets.map((s) => [s.set.id, s.set.season] as const))
+  if (view.installations.some((x) => x.until === null && seasonOf.get(x.setId) === info.set.season)) return true
+  return info.set.reminderDismissedFor === season
+}
+
+/**
  * The model as the answer the Tyres tab reads, in the server's order (`TyreService` `Overview`). A set or installation a waiting change has changed already carries no version (0, as one added here): the server bumps it once that change is
  * applied, so a later change of it is sent without one (`useTyreMutation`), never parked for a version this device knew before.
  */
-function answerOf(base: Tyres, m: Model): { tyres: Tyres; touched: Set<string>; added: Set<string>; touchedTyres: Set<string> } {
+function answerOf(base: Tyres, m: Model, today: string): { tyres: Tyres; touched: Set<string>; added: Set<string>; touchedTyres: Set<string> } {
   const touchedTyres = new Set<string>()
   const before = modelOf(base)
   const baseDistance = new Map(base.sets.flatMap((s) => s.installations.map((x) => [x.installation.id, x] as const)))
   const baseSet = new Map(base.sets.map((s) => [s.set.id, s] as const))
   const touched = new Set<string>()
   const added = new Set<string>()
-  const fitted = new Set(m.installations.filter((x) => x.until === null).map((x) => m.sets.find((s) => s.set.id === x.setId)?.set.season))
-  const quiet = (info: SetInfo, prior: SetInfo | undefined, onTheCar: boolean) =>
-    !info.reminder || onTheCar || fitted.has(info.set.season) || info.set.reminderDismissedFor === info.reminder.season ||
-    (!!prior && reminderMonthOf(prior.set) !== reminderMonthOf(info.set))
+  const view: QuietView = { sets: m.sets, installations: m.installations }
+  const quiet = (info: SetInfo, prior: SetInfo | undefined) =>
+    !info.reminder || quietFor(view, info.set.id, info.reminder.season, today) || (!!prior && reminderMonthOf(prior.set) !== reminderMonthOf(info.set))
   const sets = m.sets.map((info): SetInfo => {
     const id = info.set.id
     const own = m.installations.filter((x) => x.setId === id).sort((a, b) => (a.from < b.from ? 1 : a.from > b.from ? -1 : 0))
@@ -746,9 +775,9 @@ function answerOf(base: Tyres, m: Model): { tyres: Tyres; touched: Set<string>; 
       tyres,
       set: detailsChanged ? { ...info.set, version: 0 } : info.set,
       onTheCar: own.some((x) => x.until === null),
-      // The swap reminder (#292) is the server's last answer; the device only clears it: for a set a waiting swap put on the car, one a
-      // waiting Not this season names, one whose month changed, and while a set of its season is on the car.
-      reminder: quiet(info, prior, own.some((x) => x.until === null)) ? null : info.reminder ?? null,
+      // The swap reminder (#292) is the server's last answer; the device only clears it: once `quietFor` holds for its season (a period
+      // of its own in time, a set of its season on the car, Not this season, retired), or its month changed (#342).
+      reminder: quiet(info, prior) ? null : info.reminder ?? null,
       installations: own.map((x) => {
         const kept = baseDistance.get(x.id)
         const unchanged = kept && sameInstallation(before.installations.find((w) => w.id === x.id), x)
@@ -783,11 +812,11 @@ export const isCurrentShape = (tyres: Tyres): boolean => Array.isArray(tyres.ent
 const current = (tyres: Tyres): Tyres => (isCurrentShape(tyres) ? tyres : noTyres(tyres.vehicleId))
 
 /** One tyre change over the vehicle's tyres as they are shown: what the device checks before it keeps the change (the server's refusals). */
-export function applyTyreChange(given: Tyres, change: Change): Tyres {
+export function applyTyreChange(given: Tyres, change: Change, today: string = todayIso()): Tyres {
   const tyres = current(given)
   const m = modelOf(tyres)
   apply(m, change, tyres.vehicleId)
-  return answerOf(tyres, m).tyres
+  return answerOf(tyres, m, today).tyres
 }
 
 /** The key of the lines of no set in `Replayed.costs`. */
@@ -816,7 +845,7 @@ function costsOf(base: Tyres, entries: readonly Entry[], changes: readonly Chang
 }
 
 /** The tyre changes waiting for this vehicle, in the order they were made, over the server's last answer. */
-export function replayTyres(given: Tyres, changes: readonly Change[]): Replayed {
+export function replayTyres(given: Tyres, changes: readonly Change[], today: string = todayIso()): Replayed {
   const base = current(given)
   const m = modelOf(base)
   const skipped: string[] = []
@@ -831,7 +860,7 @@ export function replayTyres(given: Tyres, changes: readonly Change[]): Replayed 
       skipped.push(change.id) // no longer fits: the server will say why once it is sent
     }
   }
-  const answer = answerOf(base, m)
+  const answer = answerOf(base, m, today)
   return { ...answer, skipped, costs: costsOf(base, answer.tyres.entries, changes) }
 }
 

@@ -4,7 +4,8 @@ import { connectivity } from './connectivity.ts'
 import type { LogKind, LogRow, PullCursor, RowStore, VehicleRow } from './deviceStorage.ts'
 import { todayIso } from '../forms/dates.ts'
 import { keptPhotos } from './keptPhotos.ts'
-import { isCurrentShape, noTyres, replayTyres, touchesTyres } from '../tyres/replay.ts'
+import { isCurrentShape, noTyres, quietFor, quietViewOf, replayTyres, touchesTyres } from '../tyres/replay.ts'
+import { reminderMonthOf } from '../tyres/tyreMonths.ts'
 import type { Tyres } from '../tyres/tyres.ts'
 import { outbox } from './outbox.ts'
 import { tyreFeeExpense } from './tyreChanges.ts'
@@ -425,16 +426,44 @@ function schedulesOf(vehicleId: string, base: readonly Record<string, unknown>[]
 }
 
 /**
- * A vehicle's swap reminders (#292) with the tyre changes waiting: the rows are the server's last answer (never worked out here), and one
- * leaves at once when a waiting change fits its set, dismisses it for the season, retires it or puts it in the trash. A card kept before
- * the field existed, or built here, has none.
+ * A vehicle's swap reminders (#292) with the tyre changes waiting: the rows are the server's last answer (never worked out here; the
+ * device never makes a set due), and one leaves at once when the waiting changes cleared that set for its season, as the Tyres tab does
+ * (#342, the owner's decision A):
+ * - a waiting *Not this season* of the set and season, the last of its dismissals and undos deciding (judged from the changes, since the
+ *   kept tyres may be older than the card);
+ * - else, with the kept tyres (in today's shape, holding the set): their replay, `quietFor` the row's season after the changes and not
+ *   before them (only the changes decide, never a `reminder` already null in the kept answer), or the set's month changed;
+ * - else, without them, today's list as the fallback: a waiting swap of the set, its retirement or its trash.
+ * A card kept before the field existed, or built here, has none.
  */
-const HIDES_REMINDER: Record<string, string> = { swapTyres: 'setId', dismissTyreReminder: 'id', retireTyreSet: 'id', deleteTyreSet: 'id' }
-function remindersOf(vehicleId: string, base: unknown) {
+const HIDES_REMINDER: Record<string, string> = { swapTyres: 'setId', retireTyreSet: 'id', deleteTyreSet: 'id' }
+async function remindersOf(vehicleId: string, base: unknown, kept: Kept) {
   const rows = Array.isArray(base) ? (base as Record<string, unknown>[]) : []
   if (rows.length === 0) return rows
-  const gone = new Set(outbox.changes.filter((c) => c.entity === 'tyres' && c.vehicleId === vehicleId && c.action in HIDES_REMINDER).map((c) => String(c.input?.[HIDES_REMINDER[c.action]] ?? '')))
-  return rows.filter((r) => !gone.has(String(r.setId)))
+  const changes = outbox.changes.filter((c) => c.entity === 'tyres' && c.vehicleId === vehicleId)
+  // What the replay takes, as the tab's: the tyre changes and the expense edits that move a line (a swap's fee moved to another day moves
+  // the swap, and with it the days of the set before it).
+  const waiting = outbox.changes.filter((c) => touchesTyres(c) && c.vehicleId === vehicleId)
+  if (changes.length === 0 && waiting.length === 0) return rows
+  const lastDismissal = (setId: string) =>
+    changes.filter((c) => (c.action === 'dismissTyreReminder' || c.action === 'restoreTyreReminder') && String(c.input?.id ?? '') === setId).sort((a, b) => a.seq - b.seq).at(-1)
+  // The replay, only for a vehicle whose tyre changes wait, over the kept tyres when there are any in today's shape.
+  const keptTyres = (await kept('VehicleTyres', { vehicleId }))?.vehicleTyres as Tyres | null | undefined
+  const before = keptTyres && isCurrentShape(keptTyres) && waiting.length > 0 ? keptTyres : undefined
+  const today = todayIso()
+  const after = before && replayTyres(before, waiting, today).tyres
+  const fallback = new Set(changes.filter((c) => c.action in HIDES_REMINDER).map((c) => String(c.input?.[HIDES_REMINDER[c.action]] ?? '')))
+  return rows.filter((r) => {
+    const setId = String(r.setId)
+    const season = typeof r.season === 'string' ? r.season : undefined
+    const dismissal = lastDismissal(setId)
+    if (dismissal?.action === 'dismissTyreReminder' && (season === undefined || dismissal.input?.season === season)) return false
+    const kept = before?.sets.find((s) => s.set.id === setId)
+    if (!before || !after || !kept || season === undefined) return !fallback.has(setId)
+    const now = after.sets.find((s) => s.set.id === setId)
+    const cleared = quietFor(quietViewOf(after), setId, season, today) && !quietFor(quietViewOf(before), setId, season, today)
+    return !(cleared || (!!now && reminderMonthOf(now.set) !== reminderMonthOf(kept.set)))
+  })
 }
 
 const vehicleDetails: Resolver = async (rows, variables, kept) => {
@@ -451,7 +480,7 @@ const vehicleCard: Resolver = async (rows, variables, kept) => {
     vehicle: {
       ...vehicle,
       recurring: schedulesOf(String(variables.id), (vehicle.recurring as Record<string, unknown>[] | undefined) ?? []),
-      tyreReminders: remindersOf(String(variables.id), vehicle.tyreReminders),
+      tyreReminders: await remindersOf(String(variables.id), vehicle.tyreReminders, kept),
     },
   }
 }
@@ -463,7 +492,7 @@ const welcome: Resolver = async (rows, variables, kept) => {
   const search = typeof variables.search === 'string' ? variables.search.trim().toLowerCase() : ''
   const listed = await Promise.all((base.myVehicles as Record<string, unknown>[]).map(async (v) => {
     const vehicle = (await vehicleOf(rows, v.id, v)) ?? v
-    return { ...vehicle, recurring: schedulesOf(String(v.id), (v.recurring as Record<string, unknown>[] | undefined) ?? []), tyreReminders: remindersOf(String(v.id), v.tyreReminders) }
+    return { ...vehicle, recurring: schedulesOf(String(v.id), (v.recurring as Record<string, unknown>[] | undefined) ?? []), tyreReminders: await remindersOf(String(v.id), v.tyreReminders, kept) }
   }))
   // Counted on every page, listed at the end of the last one only: the next page is asked from how many cards are shown, so the server's
   // own pages must stay where they are until the last. One the server lists already (its answer was lost, a download brought it) is not
