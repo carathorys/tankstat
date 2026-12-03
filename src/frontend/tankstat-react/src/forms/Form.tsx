@@ -29,6 +29,7 @@ export function Form({
   // The first of the fields the refusal may be about that this form holds (a form without any keeps it under the form). A field registers
   // only once it holds its control, a commit after its first render: one that came with the refusal (a form opened with it) is found when
   // it registers, below, and the form renders again so it says the refusal.
+  // oxlint-disable-next-line react/refs -- the registry is read while rendering on purpose: a field that registers renders the form again (recheck)
   const field = fieldsOf(refusal).find((name) => handleOf(name) !== undefined)
   const text = field === undefined ? undefined : errorText(refusal)
   // Kept while the refusal and its words are the same, so the registry (and every field's registration) does not change on each render.
@@ -38,6 +39,7 @@ export function Form({
   )
   const [, recheck] = useState(0)
   const latestRefusal = useRef(refusal)
+  // oxlint-disable-next-line react/refs -- the latest refusal for the focus after a commit, kept without a render of its own
   latestRefusal.current = refusal
   // The refusal whose field took the focus: once per refusal, whether its field was there when it came or registered after it.
   const focusedFor = useRef<unknown>(undefined)
