@@ -72,7 +72,7 @@ public static class DependencyInjection
                     break;
                 case DatabaseProvider.PostgreSql: builder.UseNpgsql(db.ConnectionString!, o => o.MigrationsAssembly(migrations)); break;
                 case DatabaseProvider.SqlServer: builder.UseSqlServer(db.ConnectionString!, o => o.MigrationsAssembly(migrations)); break;
-                case DatabaseProvider.MySql: builder.UseMySQL(db.ConnectionString!, o => o.MigrationsAssembly(migrations)); break;
+                case DatabaseProvider.MySql: builder.UseTankstatMySql(db.ConnectionString!, migrations); break;
                 default: throw new InvalidOperationException($"Unsupported database provider '{db.Provider}'.");
             }
         });

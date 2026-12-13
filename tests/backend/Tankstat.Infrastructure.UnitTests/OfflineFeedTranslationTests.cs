@@ -21,7 +21,7 @@ public class OfflineFeedTranslationTests
             DatabaseProvider.Sqlite => builder.UseSqlite("Data Source=x.db"),
             DatabaseProvider.PostgreSql => builder.UseNpgsql("Host=x"),
             DatabaseProvider.SqlServer => builder.UseSqlServer("Server=x"),
-            DatabaseProvider.MySql => builder.UseMySQL("Server=x"),
+            DatabaseProvider.MySql => builder.UseTankstatMySql("Server=x"),
             _ => throw new NotSupportedException(provider.ToString()),
         };
         return new AppDbContext(builder.Options);

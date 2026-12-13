@@ -9,6 +9,6 @@ internal sealed class DesignTimeDbContextFactory : IDesignTimeDbContextFactory<A
 {
     public AppDbContext CreateDbContext(string[] args) => new(
         new DbContextOptionsBuilder<AppDbContext>()
-            .UseMySQL("Server=localhost;Database=design", o => o.MigrationsAssembly("Tankstat.Migrations.MySql"))
+            .UseTankstatMySql("Server=localhost;Database=design", "Tankstat.Migrations.MySql")
             .Options);
 }

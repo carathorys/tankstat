@@ -18,7 +18,7 @@ public class MigrationsTests
             DatabaseProvider.Sqlite => builder.UseSqlite("Data Source=x.db", o => o.MigrationsAssembly(migrations)),
             DatabaseProvider.PostgreSql => builder.UseNpgsql("Host=x", o => o.MigrationsAssembly(migrations)),
             DatabaseProvider.SqlServer => builder.UseSqlServer("Server=x", o => o.MigrationsAssembly(migrations)),
-            DatabaseProvider.MySql => builder.UseMySQL("Server=x", o => o.MigrationsAssembly(migrations)),
+            DatabaseProvider.MySql => builder.UseTankstatMySql("Server=x", migrations),
             _ => throw new NotSupportedException(provider.ToString()),
         };
         return new AppDbContext(builder.Options);
