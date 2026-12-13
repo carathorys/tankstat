@@ -12,13 +12,12 @@ namespace Tankstat.Infrastructure.UnitTests;
 /// <summary>
 /// The dump and the load against real database servers, which CI does not have: a backup of one database is loaded into another (of the
 /// same provider, or of SQLite and back) and comes out of that one's backup the same. This is what found a SQL Server that refuses
-/// snapshots by default, a MySQL connector that cannot read a <c>date</c> as a <c>DateOnly</c>, and migrations that carry another timestamp on
+/// snapshots by default and migrations that carry another timestamp on
 /// every provider. A provider runs when a connection string for it is in the environment, <c>{db}</c> standing for a database name that
 /// is made for the test and dropped after it:
 /// <code>
 /// TANKSTAT_TEST_POSTGRESQL="Host=localhost;Port=55432;Database={db};Username=postgres;Password=secret"
 /// TANKSTAT_TEST_SQLSERVER="Server=localhost,51433;Database={db};User Id=sa;Password=...;TrustServerCertificate=True;Encrypt=False"
-/// TANKSTAT_TEST_MYSQL="Server=localhost;Port=53306;Database={db};User=root;Password=secret"
 /// </code>
 /// Without it a provider's tests pass and say so (docs/development.md has the docker lines).
 /// </summary>
@@ -28,7 +27,7 @@ public sealed class ProviderRoundTripTests(ITestOutputHelper output) : IDisposab
     private readonly List<string> _folders = [];
     private readonly List<TestDatabase> _servers = [];
 
-    public static TheoryData<string> Servers => new("PostgreSql", "SqlServer", "MySql");
+    public static TheoryData<string> Servers => new("PostgreSql", "SqlServer");
 
     private static string? Template(string provider) => Environment.GetEnvironmentVariable($"TANKSTAT_TEST_{provider.ToUpperInvariant()}");
 
@@ -122,7 +121,7 @@ public sealed class ProviderRoundTripTests(ITestOutputHelper output) : IDisposab
 
     /// <summary>
     /// The rows of a table as values that can be compared between providers: numbers without trailing zeros (40 and 40.00), timestamps to the
-    /// microsecond (PostgreSQL and MySQL keep no more than that, SQLite and SQL Server a tenth of it), ids in lower case.
+    /// microsecond (PostgreSQL keeps no more than that, SQLite and SQL Server a tenth of it), ids in lower case.
     /// </summary>
     private static List<string> Normalised(string tables, string table) => [.. BackupSeed.Lines(tables, table).Select(line =>
     {

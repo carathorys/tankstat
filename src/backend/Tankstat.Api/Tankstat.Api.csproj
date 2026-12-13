@@ -28,7 +28,6 @@
     <ProjectReference Include="..\Tankstat.Migrations.Sqlite\Tankstat.Migrations.Sqlite.csproj" />
     <ProjectReference Include="..\Tankstat.Migrations.PostgreSql\Tankstat.Migrations.PostgreSql.csproj" />
     <ProjectReference Include="..\Tankstat.Migrations.SqlServer\Tankstat.Migrations.SqlServer.csproj" />
-    <ProjectReference Include="..\Tankstat.Migrations.MySql\Tankstat.Migrations.MySql.csproj" />
   </ItemGroup>
 
   <ItemGroup>

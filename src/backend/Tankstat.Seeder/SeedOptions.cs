@@ -55,7 +55,7 @@ public static class SeedOptionsParser
                                  of its recurring expenses
           --notifications <n>    notifications about access changes                  (default 15)
           --seed <n>             random seed; the same seed gives the same data      (default 1234)
-          --provider <name>      Sqlite, PostgreSql, SqlServer or MySql              (default: Database:Provider, else Sqlite)
+          --provider <name>      Sqlite, PostgreSql or SqlServer                     (default: Database:Provider, else Sqlite)
           --connection <string>  database connection string                          (default: Database:ConnectionString,
                                                                                       else Data Source=tankstat.db)
           --uploads <folder>     the folder of uploaded pictures to delete too (default: Storage:Path

@@ -25,7 +25,6 @@ internal sealed class BackupImportRunner(
     IOptions<DatabaseOptions> database, IOptions<AuthOptions> auth, TimeProvider clock, ILogger<BackupImportRunner> logger)
     : BackgroundService, IBackupImportRunner
 {
-    public const string NotOnMySqlKey = "import.notOnMySql";
     public static readonly TimeSpan MaxWait = TimeSpan.FromMinutes(30);
     public static readonly TimeSpan KeepReports = TimeSpan.FromDays(7);
     /// <summary>A server that has not said it is there for this long is gone, and its runs with it.</summary>
@@ -47,8 +46,6 @@ internal sealed class BackupImportRunner(
     private DateTimeOffset _pruned;
 
     public string Server { get; } = Guid.NewGuid().ToString("N");
-
-    public string? UnavailableKey => database.Value.Provider == DatabaseProvider.MySql ? NotOnMySqlKey : null;
 
     private bool Sqlite => database.Value.Provider == DatabaseProvider.Sqlite;
 

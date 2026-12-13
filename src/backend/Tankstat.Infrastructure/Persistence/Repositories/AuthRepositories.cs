@@ -53,7 +53,7 @@ internal sealed class UserRepository(IDbContextFactory<AppDbContext> dbFactory) 
     }
 
     // The unique index is (Provider, Subject): two requests that found no such user both insert and the second one fails. Looked up with the
-    // same equality the index uses (the column's collation decides on SQL Server and MySQL), so a clash is told from any other failure.
+    // same equality the index uses (the column's collation decides on SQL Server), so a clash is told from any other failure.
     public Task<bool> AddAsync(User user, CancellationToken ct) =>
         dbFactory.AddOnceAsync(user, u => u.Provider == user.Provider && u.Subject == user.Subject, ct);
 

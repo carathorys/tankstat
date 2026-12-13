@@ -22,7 +22,7 @@ run = "npm run dev"
 description = "Add an EF Core migration to every provider: mise run db:migration <Name>"
 usage = 'arg "<name>" help="Migration name, e.g. AddFuelStation"'
 run = '''
-for p in Sqlite PostgreSql SqlServer MySql; do
+for p in Sqlite PostgreSql SqlServer; do
   dotnet ef migrations add "${usage_name}" --project "src/backend/Tankstat.Migrations.$p" --output-dir . --namespace "Tankstat.Migrations.$p"
 done
 '''

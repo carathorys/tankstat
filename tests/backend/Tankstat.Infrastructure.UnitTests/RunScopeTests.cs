@@ -21,8 +21,7 @@ namespace Tankstat.Infrastructure.UnitTests;
 /// <summary>
 /// A run's one transaction across the app's real services (#335), on SQLite always and on the database servers the environment names
 /// (as <see cref="ProviderRoundTripTests"/>; docs/development.md has the docker lines). SQLite alone would not show a missing
-/// savepoint: only PostgreSQL refuses every statement after an error. MySQL runs the vehicles only until #345 is fixed (it cannot read
-/// a date column, so no log can be saved through the services there).
+/// savepoint: only PostgreSQL refuses every statement after an error.
 /// </summary>
 public sealed class RunScopeTests(ITestOutputHelper output) : IDisposable
 {
@@ -34,7 +33,7 @@ public sealed class RunScopeTests(ITestOutputHelper output) : IDisposable
     private readonly SignedIn _user = new();
     private readonly AheadClock _clock = new();
 
-    public static TheoryData<string> Providers => new("Sqlite", "PostgreSql", "SqlServer", "MySql");
+    public static TheoryData<string> Providers => new("Sqlite", "PostgreSql", "SqlServer");
 
     public void Dispose()
     {
@@ -147,38 +146,36 @@ public sealed class RunScopeTests(ITestOutputHelper output) : IDisposable
     public async Task ARunThatReturns_KeepsEverythingItsServicesSaved_AsItsStarter(string provider)
     {
         if (Database(provider) is not { } database) return;
-        var logs = provider != "MySql";
 
         await RunAsync(database, async (_, services) =>
         {
-            await AddCarAsync(services, "First", logs);
-            await AddCarAsync(services, "Second", logs);
+            await AddCarAsync(services, "First", logs: true);
+            await AddCarAsync(services, "Second", logs: true);
         });
 
-        Assert.Equal(Cars(2, logs), await CountAsync(database));
+        Assert.Equal(Cars(2, logs: true), await CountAsync(database));
         await using var db = await database.Get<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
         Assert.All(await db.Vehicles.ToListAsync(), v =>
         {
             Assert.Equal(Starter.Id, v.OwnerId);
             Assert.NotEqual(default, v.UpdatedAt); // stamped by the sync interceptor, as outside a run
         });
-        if (logs) Assert.All(await db.Refuelings.ToListAsync(), r => Assert.Equal(Starter.Id, r.CreatedById));
+        Assert.All(await db.Refuelings.ToListAsync(), r => Assert.Equal(Starter.Id, r.CreatedById));
     }
 
     [Theory, MemberData(nameof(Providers))]
     public async Task ARunWhoseWorkThrows_LeavesNothing_AndTheNextContextIsClean(string provider)
     {
         if (Database(provider) is not { } database) return;
-        var logs = provider != "MySql";
 
         var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() => RunAsync(database, async (_, services) =>
         {
-            await AddCarAsync(services, "First", logs);
+            await AddCarAsync(services, "First", logs: true);
             throw new InvalidOperationException("unexpected");
         }));
 
         Assert.Equal("unexpected", thrown.Message);
-        Assert.Equal(Cars(0, logs), await CountAsync(database));
+        Assert.Equal(Cars(0, logs: true), await CountAsync(database));
         Assert.Null(RunContext.Current);
         // Outside the run again: a save of its own commits by itself.
         await using (var db = await database.Get<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
@@ -194,21 +191,20 @@ public sealed class RunScopeTests(ITestOutputHelper output) : IDisposable
     public async Task ACarRolledBackToItsSavepoint_LeavesTheOthers_AndTheRunGoesOn(string provider)
     {
         if (Database(provider) is not { } database) return;
-        var logs = provider != "MySql";
 
         await RunAsync(database, async (run, services) =>
         {
-            await run.InSavepointAsync(() => AddCarAsync(services, "First", logs));
+            await run.InSavepointAsync(() => AddCarAsync(services, "First", logs: true));
             await Assert.ThrowsAsync<InvalidOperationException>(() => run.InSavepointAsync(async () =>
             {
-                await AddCarAsync(services, "Left out", logs);
-                await run.InSavepointAsync(() => AddCarAsync(services, "Inside it", logs)); // an entry's savepoint inside the car's
+                await AddCarAsync(services, "Left out", logs: true);
+                await run.InSavepointAsync(() => AddCarAsync(services, "Inside it", logs: true)); // an entry's savepoint inside the car's
                 throw new InvalidOperationException("refused");
             }));
-            await run.InSavepointAsync(() => AddCarAsync(services, "Third", logs));
+            await run.InSavepointAsync(() => AddCarAsync(services, "Third", logs: true));
         });
 
-        Assert.Equal(Cars(2, logs), await CountAsync(database));
+        Assert.Equal(Cars(2, logs: true), await CountAsync(database));
         await using var db = await database.Get<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
         Assert.Equal(["First", "Third"], await db.Vehicles.OrderBy(v => v.Name).Select(v => v.Name).ToListAsync());
     }
@@ -221,7 +217,6 @@ public sealed class RunScopeTests(ITestOutputHelper output) : IDisposable
     public async Task AKeyViolationARepositoryCatches_DoesNotEndTheRun(string provider)
     {
         if (Database(provider) is not { } database) return;
-        var logs = provider != "MySql";
         var id = Guid.NewGuid();
 
         await RunAsync(database, async (_, services) =>
@@ -229,12 +224,12 @@ public sealed class RunScopeTests(ITestOutputHelper output) : IDisposable
             await AddCarAsync(services, "First", logs: false, id);
             var factory = services.GetRequiredService<IDbContextFactory<AppDbContext>>();
             Assert.False(await factory.AddOnceAsync(Vehicle.Create(Starter.Id, "Again", null, FuelType.Petrol, MeasurementUnits.Metric, id), id, default));
-            await AddCarAsync(services, "Second", logs);
+            await AddCarAsync(services, "Second", logs: true);
         });
 
         var counts = await CountAsync(database);
         Assert.Equal(2, counts.Vehicles);
-        Assert.Equal(Cars(1, logs).Refuelings, counts.Refuelings);
+        Assert.Equal(Cars(1, logs: true).Refuelings, counts.Refuelings);
     }
 
     [Theory, MemberData(nameof(Providers))]
@@ -393,14 +388,13 @@ public sealed class RunScopeTests(ITestOutputHelper output) : IDisposable
     public async Task ACancelledRun_LeavesNothing_AndItsMarkSaysCancelled(string provider)
     {
         if (Database(provider) is not { } database) return;
-        var logs = provider != "MySql";
         var scope = database.Get<IRunScope>();
         var someoneElse = new Principal(Guid.NewGuid(), "Someone", "someone@example.com", false);
         var administrator = new Principal(Guid.NewGuid(), "Admin", "admin@example.com", true);
 
         var stopped = await Assert.ThrowsAsync<RunStoppedException>(() => RunAsync(database, async (run, services) =>
         {
-            await AddCarAsync(services, "First", logs);
+            await AddCarAsync(services, "First", logs: true);
             await run.ThrowIfStoppedAsync(); // not asked yet: goes on
             await Assert.ThrowsAsync<ForbiddenException>(() => scope.CancelAsync(run.Id, someoneElse, default));
             Assert.True(await scope.CancelAsync(run.Id, administrator, default));
@@ -408,7 +402,7 @@ public sealed class RunScopeTests(ITestOutputHelper output) : IDisposable
         }));
 
         Assert.Equal(RunEnd.Cancelled, stopped.Reason);
-        Assert.Equal(Cars(0, logs), await CountAsync(database));
+        Assert.Equal(Cars(0, logs: true), await CountAsync(database));
         var mark = await OnlyMarkerAsync(database);
         Assert.Equal(RunEnd.Cancelled, mark.End);
         Assert.False(await scope.CancelAsync(mark.Id, Starter, default)); // over already
@@ -536,7 +530,7 @@ public sealed class RunScopeTests(ITestOutputHelper output) : IDisposable
     [Theory, MemberData(nameof(Providers))]
     public async Task WhatARunRemoves_LeavesItsTombstone_OnlyWhenTheRunCommits(string provider)
     {
-        if (provider == "MySql" || Database(provider) is not { } database) return; // #345: no schedule can be read on MySQL
+        if (Database(provider) is not { } database) return;
         async Task RemoveAScheduleAsync(IServiceProvider services)
         {
             var car = await AddCarAsync(services, "First", logs: false);

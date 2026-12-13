@@ -200,13 +200,12 @@ public sealed class BackupImportRunService(
 
     /// <summary>
     /// Queues the import and answers its run: it starts by itself when no other run is open, else when its turn comes. One run per
-    /// person at a time. Where the database cannot give a run its one transaction, nothing is queued (<see cref="IBackupImportRunner.UnavailableKey"/>).
+    /// person at a time.
     /// </summary>
     /// <param name="restore">A partial restore (#340): its own kind of run, whose cars keep their ids and whose gone cars' owners are decided now.</param>
     public async Task<ImportRunView> StartAsync(string token, IReadOnlyList<ImportCarChoice> choices, CancellationToken ct, bool restore = false)
     {
         var (me, file) = await FileAsync(token, ct, restore);
-        if (runner.UnavailableKey is { } unavailable) throw new DomainException(unavailable, "Importing from a backup is not available on this server's database.");
         var gate = Starting.For(me.Id);
         await gate.WaitAsync(ct);
         try

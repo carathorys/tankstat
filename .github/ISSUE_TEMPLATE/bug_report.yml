@@ -45,7 +45,6 @@ body:
         - SQLite
         - PostgreSQL
         - SQL Server
-        - MySQL
   - type: dropdown
     id: auth
     attributes:

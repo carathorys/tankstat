@@ -10,7 +10,7 @@ The database is chosen through the `Database` section. If nothing is configured,
 
 | Setting | Environment variable | Values |
 | --- | --- | --- |
-| `Database:Provider` | `Database__Provider` | `Sqlite`, `PostgreSql`, `SqlServer`, `MySql` (Oracle provider; MariaDB is not a tested target) |
+| `Database:Provider` | `Database__Provider` | `Sqlite`, `PostgreSql`, `SqlServer` |
 | `Database:ConnectionString` | `Database__ConnectionString` | provider-specific connection string |
 
 ```sh
@@ -172,7 +172,7 @@ services:
 **It may leak data.** Each span carries the SQL text of its command (`db.statement`, or `db.query.text` with `OTEL_SEMCONV_STABILITY_OPT_IN=database`). The instrumentation [always records it](https://github.com/open-telemetry/opentelemetry-dotnet-contrib/pull/3072).
 
 - **What people type:** the plate, the note, the amounts and the rest are sent to the database as parameters, not written into the text, so the text normally holds none of it.
-- **Values written into a command:** these are masked by [a sanitiser](https://github.com/open-telemetry/opentelemetry-dotnet-contrib/pull/3022) that covers all four databases Tankstat runs on. Its [changelog](https://github.com/open-telemetry/opentelemetry-dotnet-contrib/blob/main/src/OpenTelemetry.Instrumentation.EntityFrameworkCore/CHANGELOG.md) shows values it missed and later fixed, so one can still get through.
+- **Values written into a command:** these are masked by [a sanitiser](https://github.com/open-telemetry/opentelemetry-dotnet-contrib/pull/3022) that covers the databases Tankstat runs on. Its [changelog](https://github.com/open-telemetry/opentelemetry-dotnet-contrib/blob/main/src/OpenTelemetry.Instrumentation.EntityFrameworkCore/CHANGELOG.md) shows values it missed and later fixed, so one can still get through.
 - **Parameter values:** the parameters themselves (`db.query.parameter.*`, which `OTEL_SEMCONV_STABILITY_OPT_IN=database` with `OTEL_DOTNET_EXPERIMENTAL_EFCORE_ENABLE_TRACE_DB_QUERY_PARAMETERS=true` would add) are removed before anything is sent. Do not set that variable all the same.
 - **Where the database is:** every span also names the database and where it is (`peer.service`: the server, or a SQLite file's full path; `server.address` and `db.namespace` with the newer conventions).
 

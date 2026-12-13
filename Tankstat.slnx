@@ -5,7 +5,6 @@
     <Project Path="src/backend/Tankstat.Application/Tankstat.Application.csproj" />
     <Project Path="src/backend/Tankstat.Domain/Tankstat.Domain.csproj" />
     <Project Path="src/backend/Tankstat.Infrastructure/Tankstat.Infrastructure.csproj" />
-    <Project Path="src/backend/Tankstat.Migrations.MySql/Tankstat.Migrations.MySql.csproj" />
     <Project Path="src/backend/Tankstat.Migrations.PostgreSql/Tankstat.Migrations.PostgreSql.csproj" />
     <Project Path="src/backend/Tankstat.Migrations.Sqlite/Tankstat.Migrations.Sqlite.csproj" />
     <Project Path="src/backend/Tankstat.Migrations.SqlServer/Tankstat.Migrations.SqlServer.csproj" />
