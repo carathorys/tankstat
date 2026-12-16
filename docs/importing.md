@@ -37,8 +37,6 @@ What you import **becomes yours**. Sharing, who logged an entry and marks for re
 
 An import is **all or nothing**: when it is cancelled, takes longer than the server allows (`Runs:LimitMinutes`), or the server restarts while it runs, nothing of it is kept and your cars are as they were. While it runs, saving may have to wait for a moment, for you and for others. One import runs at a time on an instance: another waits in line and starts by itself (for up to 30 minutes). You can leave the page; a notification tells you when it is done and leads to the report, which is kept for 7 days. You, or an administrator, can cancel an import that waits or runs; administrators see them on the Overview and the Backups page, and are notified of what was imported.
 
-Importing from a backup does not work on **MySQL** yet.
-
 ## Exporting your cars
 
 The *Export* tab of the *Import and export* page makes a file of **your own cars** that the Import tab reads back, here or on another Tankstat (cars shared with you are their owners' to export). With `Exports:Enabled` off only administrators have the tab, and the page is *Import* as before; with sign-in off every car is offered, and the instance has one export.

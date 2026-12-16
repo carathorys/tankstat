@@ -7,7 +7,7 @@ using Tankstat.Domain.Vehicles;
 
 namespace Tankstat.Infrastructure.Persistence.Configurations;
 
-/// <summary>A list stored as JSON text, so the same mapping works on all four databases (grid columns, dashboard entries and tiles).</summary>
+/// <summary>A list stored as JSON text, so the same mapping works on every database (grid columns, dashboard entries and tiles).</summary>
 internal static class JsonListMapping
 {
     /// <param name="maxLength">The column's length; null for no limit (the domain caps the count).</param>
@@ -64,7 +64,7 @@ internal sealed class GridSettingsConfiguration : IEntityTypeConfiguration<GridS
         b.ToTable("GridSettings");
         b.HasKey(g => new { g.UserId, g.GridId });
         b.Property(g => g.GridId).HasMaxLength(GridSettings.MaxGridIdLength).IsRequired();
-        // The column lists as JSON text, so the same mapping works on all four databases (like Notification.Args).
+        // The column lists as JSON text, so the same mapping works on every database (like Notification.Args).
         b.Property(g => g.Order).AsJsonList();
         b.Property(g => g.Hidden).AsJsonList();
         b.Property(g => g.SortColumn).HasMaxLength(GridSettings.MaxColumnIdLength).IsRequired();

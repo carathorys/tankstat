@@ -527,14 +527,4 @@ public sealed partial class BackupImportRunTests(ITestOutputHelper output) : IAs
         await Assert.ThrowsAsync<InvalidOperationException>(() => runs.CompleteAsync(run.Id, "{\"cars\":[]}", 1, 3, now, default));
         Assert.Equal((ImportRunState.NotFinished, ImportRunFailure.Interrupted), ((await runs.FindAsync(run.Id, default))!.State, (await runs.FindAsync(run.Id, default))!.Failure));
     }
-
-    [Fact]
-    public async Task OnMySql_NoRunIsOffered_UntilItCanReadItsDates()
-    {
-        // #334's T14 and #345: the key the start is refused with there; nothing is queued.
-        var here = Instance("Sqlite", "here")!;
-        Assert.Null(here.Get<IBackupImportRunner>().UnavailableKey);
-        Assert.Equal("import.notOnMySql", BackupImportRunner.NotOnMySqlKey);
-        await Task.CompletedTask;
-    }
 }

@@ -1002,7 +1002,6 @@
       "unknownCar": "A fájlban már nincs ilyen autó. Válaszd ki újra a fájlt.",
       "carTwice": "Egy autó egyszer választható, és minden autód a fájl egy autóját kaphatja.",
       "alreadyRunning": "Már fut vagy várakozik egy importálásod.",
-      "notOnMySql": "A mentésből importálás MySQL-en futó szerveren még nem érhető el.",
       "replaceHeldBack": "Ezekhez a bejegyzésekhez fénykép vagy gumiabroncs-naplósor tartozik, ezért még nem cserélhetők le.",
       "nothingChosen": "Válassz legalább egy fajtát a(z) {{car}} autóhoz, vagy hagyd ki az autót.",
       "replaceNotConfirmed": "A törlés megerősítéséhez írd be az autó nevét.",

@@ -5,7 +5,6 @@ public enum DatabaseProvider
     Sqlite,
     PostgreSql,
     SqlServer,
-    MySql,
 }
 
 /// <summary>

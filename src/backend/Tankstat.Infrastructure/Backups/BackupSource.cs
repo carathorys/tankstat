@@ -11,7 +11,7 @@ namespace Tankstat.Infrastructure.Backups;
 /// <summary>
 /// One consistent read of the whole database for a dump: SQLite is copied with its backup API (safe on a live database, unlike copying the
 /// file) and the copy is read; the server databases are read inside one transaction at an isolation level that gives one snapshot
-/// (PostgreSQL and MySQL <c>REPEATABLE READ</c>; SQL Server <c>SNAPSHOT</c> where the database allows it, else <c>SERIALIZABLE</c>, which
+/// (PostgreSQL <c>REPEATABLE READ</c>; SQL Server <c>SNAPSHOT</c> where the database allows it, else <c>SERIALIZABLE</c>, which
 /// makes writers wait while the dump runs).
 /// </summary>
 internal sealed class BackupSource : IAsyncDisposable

@@ -32,7 +32,7 @@ namespace Tankstat.Infrastructure.Exports;
 /// table empty with a count of 0; then each photo and picture at the path the reader looks it up by, built from ids.
 /// <para>
 /// One read transaction gives the rows one snapshot, and only reads: SQLite's deferred one, which takes no lock to write (a backup's copy
-/// of the whole file is never made for one person's cars), REPEATABLE READ on PostgreSQL and MySQL, SNAPSHOT on SQL Server where the
+/// of the whole file is never made for one person's cars), REPEATABLE READ on PostgreSQL, SNAPSHOT on SQL Server where the
 /// database allows it, else READ COMMITTED (a backup's SERIALIZABLE would hold every writer up). The files are copied after it.
 /// </para>
 /// </summary>

@@ -8,7 +8,7 @@ namespace Tankstat.Infrastructure.Persistence.Repositories;
 /// <summary>
 /// Hands a user's data to someone else or purges it, then deletes the user, all in one transaction. The owner and creator columns have
 /// no foreign key to the users, so everything is updated here, and trashed rows are included (<c>IgnoreQueryFilters</c>).
-/// Same-table collision checks load ids first instead of using a subquery, because MySQL does not allow those in updates.
+/// Same-table collision checks load ids first instead of using a subquery.
 /// </summary>
 internal sealed class UserDataRepository(IDbContextFactory<AppDbContext> dbFactory, TimeProvider clock) : IUserDataRepository
 {

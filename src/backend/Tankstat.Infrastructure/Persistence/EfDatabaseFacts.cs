@@ -16,7 +16,6 @@ internal sealed class EfDatabaseFacts(IDbContextFactory<AppDbContext> dbFactory,
             DatabaseProvider.Sqlite => "SELECT page_count * page_size FROM pragma_page_count(), pragma_page_size()",
             DatabaseProvider.PostgreSql => "SELECT pg_database_size(current_database())",
             DatabaseProvider.SqlServer => "SELECT CAST(SUM(CAST(size AS bigint)) * 8192 AS bigint) FROM sys.database_files",
-            DatabaseProvider.MySql => "SELECT COALESCE(SUM(data_length + index_length), 0) FROM information_schema.tables WHERE table_schema = DATABASE()",
             _ => null,
         };
         if (sql is null) return null;

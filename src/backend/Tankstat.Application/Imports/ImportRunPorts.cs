@@ -73,9 +73,6 @@ public sealed record ImportHeldBack(int RefuelingPhotos, int ExpensePhotos, int 
 /// <summary>The server's side of the queue (#337): it holds the files of the runs it was given and starts each when its turn comes.</summary>
 public interface IBackupImportRunner
 {
-    /// <summary>Why no run can be started on this server's database (a refusal's key), or null where it can (#334's T14: MySQL until #345 is fixed).</summary>
-    string? UnavailableKey { get; }
-
     /// <summary>This server process's name in the runs' rows.</summary>
     string Server { get; }
 

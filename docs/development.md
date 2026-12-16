@@ -18,7 +18,7 @@ src/backend/Tankstat.Api/                 HTTP host: HotChocolate GraphQL at /gr
 src/backend/Tankstat.Application/         use cases and ports (e.g. IDatabaseProbe)
 src/backend/Tankstat.Domain/              entities (Vehicle, Refueling, User, access grants) and their rules, no dependencies
 src/backend/Tankstat.Infrastructure/      EF Core mapping, repositories, database provider selection
-src/backend/Tankstat.Migrations.*/        one EF Core migration set per provider (Sqlite, PostgreSql, SqlServer, MySql)
+src/backend/Tankstat.Migrations.*/        one EF Core migration set per provider (Sqlite, PostgreSql, SqlServer)
 src/frontend/tankstat-react/              the web app, one npm package: package.json, node_modules, Vite/Vitest/Playwright/codegen configs
 src/frontend/tankstat-react/src/          React + Vite app: top bar, hamburger menu, pages (vehicles, trash, account, administration); UI built with MUI (@mui/material, with MUI X grid, charts and date pickers), lucide-react icons, motion animations, react-i18next
 tests/backend/Tankstat.Domain.UnitTests/          entity rules
@@ -96,16 +96,14 @@ CI has no database servers, so the dump and the load are also checked against re
 
 ```sh
 docker run -d --name tk-pg -e POSTGRES_PASSWORD=secret -p 55432:5432 postgres:17-alpine
-docker run -d --name tk-mysql -e MYSQL_ROOT_PASSWORD=secret -p 53306:3306 mysql:8.4
 docker run -d --name tk-mssql -e ACCEPT_EULA=Y -e MSSQL_SA_PASSWORD='Str0ng!Passw0rd' -p 51433:1433 mcr.microsoft.com/mssql/server:2022-latest
 
 TANKSTAT_TEST_POSTGRESQL='Host=localhost;Port=55432;Database={db};Username=postgres;Password=secret' \
-TANKSTAT_TEST_MYSQL='Server=localhost;Port=53306;Database={db};User=root;Password=secret' \
 TANKSTAT_TEST_SQLSERVER='Server=localhost,51433;Database={db};User Id=sa;Password=Str0ng!Passw0rd;TrustServerCertificate=True;Encrypt=False' \
   dotnet test tests/backend/Tankstat.Infrastructure.UnitTests --filter FullyQualifiedName~ProviderRoundTripTests
 ```
 
-`RunScopeTests` runs the same way (`--filter FullyQualifiedName~RunScopeTests`): the app's real services inside one transaction (a background run, `.claude/rules/runs.md`) on SQLite always and on the servers named. Run it against PostgreSQL after changing the run scope or a repository on a run's path: only PostgreSQL refuses every statement after an error in a transaction, so only it shows a missing savepoint. On MySQL it saves vehicles only until #345 is fixed.
+`RunScopeTests` runs the same way (`--filter FullyQualifiedName~RunScopeTests`): the app's real services inside one transaction (a background run, `.claude/rules/runs.md`) on SQLite always and on the servers named. Run it against PostgreSQL after changing the run scope or a repository on a run's path: only PostgreSQL refuses every statement after an error in a transaction, so only it shows a missing savepoint.
 
 Each provider's tests back up a seeded database, load the backup into another, and compare the two backups line for line; and move a backup from SQLite to the server and back, comparing the values (numbers without trailing zeros, timestamps to the microsecond). Run them after changing the dump or the load, a database driver or EF Core.
 
@@ -160,7 +158,7 @@ Deciding about parked changes: `parkedChanges` lists the parked changes of every
 Pending migrations are applied automatically at startup. Each provider has its own migration project, so after changing an entity run:
 
 ```sh
-mise run db:migration AddSomething   # adds the migration to all four providers
+mise run db:migration AddSomething   # adds the migration to all three providers
 ```
 
 A unit test fails if any provider's migrations are out of sync with the model.

@@ -158,10 +158,10 @@ public sealed class BackupCarsTests(ITestOutputHelper output) : IAsyncDisposable
         string.Join(" | ", (await db.TyreEntries.IgnoreQueryFilters().AsNoTracking().OrderBy(e => e.Day).ThenBy(e => e.Kind).ToListAsync())
             .Select(e => $"{e.Kind} set {e.SetId} car {e.VehicleId} {e.Day:yyyy-MM-dd} installation {e.InstallationId}")));
 
-    public static TheoryData<string> Providers => new("Sqlite", "PostgreSql", "SqlServer", "MySql");
+    public static TheoryData<string> Providers => new("Sqlite", "PostgreSql", "SqlServer");
 
     /// <summary>
-    /// #334's first criterion for the reader: a backup written at an older migration, by any of the four databases, read into the scratch
+    /// #334's first criterion for the reader: a backup written at an older migration, by any of the three databases, read into the scratch
     /// SQLite, is what the database it came from became by its own upgrade. The backup is from before the two migrations that rewrite
     /// the tyre rows (the rename of the stretches, the tyre log's lines made from the days).
     /// </summary>
@@ -181,8 +181,8 @@ public sealed class BackupCarsTests(ITestOutputHelper output) : IAsyncDisposable
         var found = await TyreRowsAsync(scratch);
         Assert.Contains($"{stretch} set {set} car {vehicle} 2026-03-28", found.Installations);
         Assert.Contains($"Swap set {set} car {vehicle} 2026-03-28 installation {stretch}", found.Entries); // the line the upgrade makes for the stretch
-        // The oracle: the database the backup was taken from, as its own upgrade left it. (Not on MySQL, which cannot read a date column: #345.)
-        if (provider != "MySql") Assert.Equal(await TyreRowsAsync(upgraded), found);
+        // The oracle: the database the backup was taken from, as its own upgrade left it.
+        Assert.Equal(await TyreRowsAsync(upgraded), found);
         Assert.Equal("Owner", (await scratch.Users.SingleAsync()).DisplayName);
         // What is never loaded stayed out, and the migrations that rewrite it passed on empty tables.
         Assert.Equal((0, 0), (await scratch.Tombstones.CountAsync(), await scratch.UiSettings.CountAsync()));
@@ -211,9 +211,8 @@ public sealed class BackupCarsTests(ITestOutputHelper output) : IAsyncDisposable
             });
         }
 
-        // The app's own start: the backup, then the upgrade (the oracle). On MySQL the app cannot start with a fill-up at all (#345: its
-        // start reads their dates), so only the backup is written there.
-        var backup = provider == "MySql" ? (await services.GetRequiredService<IBackupWriter>().WriteAsync(new BackupRequest(), default)).Path : await StartAsync(services, "oldest");
+        // The app's own start: the backup, then the upgrade (the oracle).
+        var backup = await StartAsync(services, "oldest");
         await using var read = await ReadAsync(backup);
 
         static async Task<string> FillsAsync(AppDbContext db) => string.Join(" | ", (await db.Refuelings.IgnoreQueryFilters().AsNoTracking()
@@ -223,7 +222,7 @@ public sealed class BackupCarsTests(ITestOutputHelper output) : IAsyncDisposable
         var found = await FillsAsync(scratch);
         Assert.Equal($"{fill} car {vehicle} 2025-05-01 12345 40.5 61.25 EUR full True", found);
         await using var upgraded = await Db(services);
-        if (provider != "MySql") Assert.Equal(await FillsAsync(upgraded), found); // #345: MySQL cannot read a date column
+        Assert.Equal(await FillsAsync(upgraded), found);
     }
 
     public static TheoryData<string> OlderMigrations()

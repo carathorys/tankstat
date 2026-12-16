@@ -103,7 +103,7 @@ internal sealed class TyreConfiguration : IEntityTypeConfiguration<Tyre>
         b.Property(t => t.Name).HasMaxLength(Tyre.MaxNameLength);
         b.Property(t => t.RetiredWhy).HasConversion<string>().HasMaxLength(16);
         // The set is the only cascading key (#289), as for installations: a key to the vehicle as well would give SQL Server two cascade paths.
-        // A label is unique among the vehicle's tyres not in the trash, without case: checked in code (MySQL has no filtered index).
+        // A label is unique among the vehicle's tyres not in the trash, without case: checked in code.
         b.HasOne<TyreSet>().WithMany().HasForeignKey(t => t.SetId).OnDelete(DeleteBehavior.Cascade);
         b.HasIndex(t => t.VehicleId);
         b.HasIndex(t => t.OwnerId);

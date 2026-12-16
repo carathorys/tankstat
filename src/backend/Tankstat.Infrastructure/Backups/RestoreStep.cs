@@ -52,7 +52,6 @@ namespace Tankstat.Infrastructure.Backups;
 /// </summary>
 internal sealed class RestoreStep(
     IDbContextFactory<AppDbContext> dbFactory,
-    IOptions<DatabaseOptions> database,
     IOptionsMonitor<BackupOptions> options,
     IOptions<StorageOptions> storage,
     IOptions<KeyRingOptions> keyRing,
@@ -314,29 +313,24 @@ internal sealed class RestoreStep(
         logger.LogInformation("Restored the backup {File}: the data is generation {Generation} now, taken back to {RestorePoint}", file, instance.Generation, restorePoint);
 
     /// <summary>
-    /// Every table of this release (its children first) and the migrations' own, so the migrations can set the database up afresh. Where
-    /// the provider takes DDL in a transaction (all but MySQL) the drops are one: one that fails (a view or a foreign key of the operator's
-    /// over a table, a lock that is not let go, a stop) undoes the others, so the restore is refused with every table and row as they were,
-    /// and <paramref name="destructive"/> marks the commit. MySQL commits each DROP by itself, so there the point of no return comes first.
+    /// Every table of this release (its children first) and the migrations' own, so the migrations can set the database up afresh. The
+    /// drops are one transaction (every provider takes DDL in one): one that fails (a view or a foreign key of the operator's over a table, a
+    /// lock that is not let go, a stop) undoes the others, so the restore is refused with every table and row as they were, and
+    /// <paramref name="destructive"/> marks the commit.
     /// </summary>
     private async Task DropAllAsync(AppDbContext db, Action destructive, CancellationToken ct)
     {
         var sql = db.GetService<ISqlGenerationHelper>();
         var names = TableLoad.InLoadOrder(TableDump.Tables(db.Model)).Reverse().Select(t => sql.DelimitIdentifier(t.Name, t.Schema))
             .Concat([sql.DelimitIdentifier(TableDump.MigrationsHistory), sql.DelimitIdentifier("__EFMigrationsLock")]);
-        var transactional = database.Value.Provider != DatabaseProvider.MySql;
-        if (!transactional) destructive();
-        await using (var transaction = transactional ? await db.Database.BeginTransactionAsync(ct) : null)
+        await using var transaction = await db.Database.BeginTransactionAsync(ct);
+        foreach (var name in names)
         {
-            foreach (var name in names)
-            {
-                var drop = $"DROP TABLE IF EXISTS {name}"; // names from the model, never from the backup
-                await db.Database.ExecuteSqlRawAsync(drop, ct);
-            }
-            if (transaction is null) return;
-            destructive(); // a commit that fails may still have happened: from here on the tables count as gone
-            await transaction.CommitAsync(ct);
+            var drop = $"DROP TABLE IF EXISTS {name}"; // names from the model, never from the backup
+            await db.Database.ExecuteSqlRawAsync(drop, ct);
         }
+        destructive(); // a commit that fails may still have happened: from here on the tables count as gone
+        await transaction.CommitAsync(ct);
     }
 
     /// <summary>Whether the backup's users (in <paramref name="model"/>'s shape) hold an enabled local administrator.</summary>

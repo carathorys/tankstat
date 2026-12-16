@@ -631,7 +631,7 @@ public class ProvisioningTests
     [Fact]
     public async Task NewUsersWhoseSubjectsDifferOnlyByCase_AreCreatedOneAtATime()
     {
-        // SQL Server and MySQL compare a subject by the column's collation, case-insensitive by default: one user there, so the second request
+        // SQL Server compares a subject by the column's collation, case-insensitive by default: one user there, so the second request
         // waits for the first instead of racing it on the unique index (the fake compares exactly, so the lock is what is observed).
         var w = new World(AuthMode.ProxyHeader);
         using var inFirstInsert = new ManualResetEventSlim();

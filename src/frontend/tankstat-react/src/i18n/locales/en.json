@@ -1002,7 +1002,6 @@
       "unknownCar": "The file has no such car any more. Choose the file again.",
       "carTwice": "A car can be chosen once, and each of your cars can take one car of the file.",
       "alreadyRunning": "An import of yours is running or waiting already.",
-      "notOnMySql": "Importing from a backup is not available on a server that runs on MySQL yet.",
       "replaceHeldBack": "These entries have photos or tyre log lines, so they cannot be replaced yet.",
       "nothingChosen": "Choose at least one kind to import for {{car}}, or leave the car out.",
       "replaceNotConfirmed": "Type the car's name to confirm what is deleted.",

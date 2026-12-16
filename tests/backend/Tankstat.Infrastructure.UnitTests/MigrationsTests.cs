@@ -18,7 +18,6 @@ public class MigrationsTests
             DatabaseProvider.Sqlite => builder.UseSqlite("Data Source=x.db", o => o.MigrationsAssembly(migrations)),
             DatabaseProvider.PostgreSql => builder.UseNpgsql("Host=x", o => o.MigrationsAssembly(migrations)),
             DatabaseProvider.SqlServer => builder.UseSqlServer("Server=x", o => o.MigrationsAssembly(migrations)),
-            DatabaseProvider.MySql => builder.UseMySQL("Server=x", o => o.MigrationsAssembly(migrations)),
             _ => throw new NotSupportedException(provider.ToString()),
         };
         return new AppDbContext(builder.Options);
@@ -38,7 +37,7 @@ public class MigrationsTests
     public void EveryProviderHasTheSameMigrationsByNameAndOrder_ThoughNotWithTheSameTimestamps()
     {
         // A backup is compared with the database by the name of its last migration (MigrationNames), which is what lets it move from one
-        // provider to another: the four sets must be the same list of names. Their timestamps are not (they are made one after the other).
+        // provider to another: the three sets must be the same list of names. Their timestamps are not (they are made one after the other).
         string[] Ids(DatabaseProvider provider)
         {
             using var db = Context(provider);
