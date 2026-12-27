@@ -47,11 +47,11 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 
 - **Closed:** stop at once. Tell the user, and do nothing else.
 - **`triaging`:** another agent is on the issue, or was and stopped. Tell the user what you find of its work and how old it is (the latest comments, `gh issue view N --comments`), and ask whether to take it over or leave it.
-- **`triaged`,** with or without `in progress`: it has a handoff already, and `dev` may be building from it. Tell the user, and ask whether to check the handoff against the latest `main`, to triage the issue again, or to leave it. A check needs no claim: it leaves the labels alone and ends with a short comment (what moved, what still holds). A new triage takes `triaged` off with the claim.
+- **`triaged`,** with or without `in progress`: it has a handoff already, and `dev` may be building from it. Tell the user, and ask whether to check the handoff against the latest `main`, to triage the issue again, or to leave it. A check needs no claim: it leaves the labels alone and ends with a short comment (what moved, what still holds).
 
 When the user's words already say which ("take over #80", "has #80 drifted since its triage?"), go on without asking.
 
-Claim it as soon as the gate passes, before any analysis, so that no other agent starts on it meanwhile: `gh issue edit N --add-label triaging`. The label stays on while a question waits, and comes off when `triaged` goes on (step 8). If you give the triage up, take it off and say so on the issue.
+Claim it as soon as the gate passes, before any analysis, so that no other agent starts on it meanwhile: `gh issue edit N --add-label triaging` (with `--remove-label triaged` on a new triage, or `dev` could start from the old handoff). The label stays on while a question waits, and comes off when `triaged` goes on (step 8). If you give the triage up, take it off and say so on the issue.
 
 ## 2. Read everything
 
@@ -81,7 +81,7 @@ Then the plan: numbered steps, each with an acceptance criterion; the tests to a
 
 A separate bug found on the way is not fixed here. File it first, with what you know, so that the handoff can name it: `gh issue create --label bug --title ... --body-file <file>`.
 
-The handoff is a comment on the issue (`gh issue comment N --body-file <file>`), in this order:
+The handoff is a comment on the issue (`gh issue comment N --body-file <file>`). After a new triage its first line says that it replaces the earlier one. It holds, in this order:
 
 1. the problem in one paragraph;
 2. the verified facts, in a table when there are several cases;
