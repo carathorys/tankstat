@@ -165,11 +165,6 @@ jobs:
   # The provider tests on real servers: the rows of the Infrastructure unit tests named after PostgreSQL or SQL Server, a new theory over
   # the provider included (SQLite's rows run in the backend job). About five minutes, nearly all of it the databases' work.
   providers:
-    name: providers proof (${{ matrix.case }})
-    strategy:
-      fail-fast: false
-      matrix:
-        case: [no-server, no-match]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     services:
@@ -201,7 +196,7 @@ jobs:
     # Throwaway servers that live as long as the job, so their password is no secret. {db} is the name of the database a test makes and drops.
     env:
       TANKSTAT_TEST_POSTGRESQL: Host=localhost;Port=5432;Database={db};Username=postgres;Password=Tankstat_Test1!
-      TANKSTAT_TEST_SQLSERVER: ${{ matrix.case != 'no-server' && 'Server=localhost,1433;Database={db};User Id=sa;Password=Tankstat_Test1!;TrustServerCertificate=True;Encrypt=False' || '' }}
+      TANKSTAT_TEST_SQLSERVER: Server=localhost,1433;Database={db};User Id=sa;Password=Tankstat_Test1!;TrustServerCertificate=True;Encrypt=False
       # Without its server a provider's test passes with a line saying so; for these it fails (ProviderServers.cs).
       TANKSTAT_TEST_REQUIRE: PostgreSql,SqlServer
     steps:
@@ -223,7 +218,7 @@ jobs:
       - name: Provider tests (PostgreSQL, SQL Server)
         run: >-
           dotnet test tests/backend/Tankstat.Infrastructure.UnitTests --no-build
-          --filter "${{ matrix.case == 'no-match' && 'DisplayName~NoSuchProvider' || 'DisplayName~PostgreSql|DisplayName~SqlServer' }}"
+          --filter "DisplayName~PostgreSql|DisplayName~SqlServer"
           --settings coverlet.runsettings --collect:"XPlat Code Coverage"
           --logger "trx;LogFileName=providers.trx" --results-directory test-results
 
