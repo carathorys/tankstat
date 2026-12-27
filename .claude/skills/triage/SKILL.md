@@ -1,12 +1,12 @@
 ---
 name: triage
-description: Triages a GitHub issue of this repository without fixing it. Claims the issue, reproduces it, finds the cause, puts every open decision to the user (a UI question with a clickable mockup, a process question with diagrams) and posts a plan on the issue that another agent can implement. Use when asked to triage, analyse or investigate an issue (`/triage 80`, "triage the next untriaged issue"). Never implements the fix.
+description: Triages a GitHub issue of this repository without fixing it. Claims the issue, reproduces it, finds the cause, puts every open decision to the user (a UI question with a clickable mockup, a process question with diagrams) and posts a short plan on the issue that another agent can implement. Use when asked to triage, analyse or investigate an issue (`/triage 80`, "triage the next untriaged issue"). Never implements the fix.
 argument-hint: "<issue number> | next [base branch]"
 ---
 
 # Triage an issue
 
-A triage ends with a comment on the issue, the handoff: what happens, why, and a plan that anyone, human or agent, can build from without working it out again. Everything you learn goes there: `dev` starts from the issue alone, and refuses one that is not `triaged`.
+A triage ends with a comment on the issue, the handoff: what happens, why, and a plan that anyone, human or agent, can build from without working it out again. What the fix needs goes there, and only that: `dev` starts from the issue alone, and refuses one that is not `triaged`.
 
 The argument is an issue number, or `next`: the oldest open issue with neither `triaged` nor `triaging` (`gh issue list --search "-label:triaged -label:triaging sort:created-asc" --limit 1`). Say which one you picked and why. What follows may name the branch to start from (step 1).
 
@@ -37,9 +37,10 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 - **One checkout.** Work in the repository folder itself: no `git worktree` and no other copy of the repository unless the user asks for one. One agent works here at a time, and the LSP indexes only this folder.
 - **No source file changes.** Probes live in a scratch folder outside the repository, or are deleted before you finish. They are never committed.
 - **Few tests.** Only those the reproduction needs, never the full suite.
+- **Simple records.** What goes on GitHub (a handoff, a comment, a new issue, a PR's description) is as short as it can be and holds only the facts that matter: what happens and when, why, what was decided, what is to be done, how to check it. No line references, no code map, no description of how the code looks today: it may change before the next session reads it. Write such evidence down only when the user asks for it; here in the session it is welcome.
 - **The machine's limits:** Vitest with `--maxWorkers=4`, one `dotnet test` process at a time.
 - **An app you start by hand** gets data of its own in a scratch folder: database, uploads, photos, backups, exports, keys and settings file (`scripts/test-e2e.sh` shows the variables). Without them, also with `mise run dev:api`, it opens the developer's own database and migrates it.
-- **Facts over guesses.** A claim without a file:line reference or a reproduction is marked as such.
+- **Facts over guesses.** Say of each claim how you know it: reproduced, read in the code, or not checked.
 
 ## 1. The gate, the branch, the claim
 
@@ -47,7 +48,7 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 
 - **Closed:** stop at once. Tell the user, and do nothing else.
 - **`triaging`:** another agent is on the issue, or was and stopped. Tell the user what you find of its work and how old it is (the latest comments, `gh issue view N --comments`), and ask whether to take it over or leave it.
-- **`triaged`,** with or without `in progress`: it has a handoff already, and `dev` may be building from it. Tell the user, and ask whether to check the handoff against its base branch as it is now, to triage the issue again, or to leave it. A check needs no claim: it leaves the labels alone and ends with a short comment (what moved, what still holds).
+- **`triaged`,** with or without `in progress`: it has a handoff already, and `dev` may be building from it. Tell the user, and ask whether to check the handoff against its base branch as it is now, to triage the issue again, or to leave it. A check needs no claim: it leaves the labels alone and ends with a short comment (what no longer holds, or that all of it still does).
 
 When the user's words already say which ("take over #80", "has #80 drifted since its triage?"), go on without asking.
 
@@ -63,7 +64,7 @@ When another open issue describes the same problem, go on with the one that has 
 
 ## 3. Find the code
 
-Map where the behaviour lives (file:line). What counts is the base branch as it is on the remote now, and the checkout is often on another one: `git fetch origin <base>`, then `git diff HEAD origin/<base> -- <files>` shows whether the files you read differ there. Check CLAUDE.md and the `.claude/rules/` file of each area for its rules and conventions.
+Find where the behaviour lives. What counts is the base branch as it is on the remote now, and the checkout is often on another one: `git fetch origin <base>`, then `git diff HEAD origin/<base> -- <files>` shows whether the files you read differ there. Check CLAUDE.md and the `.claude/rules/` file of each area for its rules and conventions.
 
 ## 4. Reproduce it
 
@@ -71,28 +72,27 @@ Prefer evidence to reasoning: a throwaway unit test or probe, a run in a real br
 
 ## 5. Find the cause
 
-Explain the mechanism with file:line references and the evidence. When the issue's description turns out wrong or incomplete, say so and correct the title.
+Explain the mechanism and the evidence for it, in the session with file:line references. When the issue's description turns out wrong or incomplete, say so and correct the title.
 
 ## 6. Plan the fix
 
-First settle every decision point, and every UI question until the user says it is settled; the plan builds on their answers. Draft the plan while the UI questions are still open, and let the advisor look for gaps in it then: one found after the user called the UI settled opens it again.
+First settle every decision point, and every UI question until the user says it is settled; the plan builds on their answers. Draft the plan while the UI questions are still open, and let the advisor look for gaps in it then. Most have been a case beside the main one (a refusal, nothing found, no connection, a second try) or a text nobody had approved. One found after the user called the UI settled opens it again.
 
-Then the plan: numbered steps, each with an acceptance criterion; the tests to add (unit, integration, real browser; a new or changed user flow always names its Playwright test in `src/frontend/tankstat-react/e2e`); the docs to update; what is out of scope; related issues.
+Then the plan: numbered steps, each with an acceptance criterion; the cases to test and in which layer (unit, integration, real browser; a new or changed user flow always gets a Playwright test in `src/frontend/tankstat-react/e2e`); the docs to update; what is out of scope; related issues. It says what must be true afterwards, not how the code is to be written: a way to do it belongs in it only when you tried it or the user chose it. When many places need the same change, it gives the rule that finds them, not a list.
 
 ## 7. Write the handoff
 
-A separate bug found on the way is not fixed here. File it first, with what you know, so that the handoff can name it: `gh issue create --label bug --title ... --body-file <file>`.
+A separate bug found on the way is not fixed here. File it first, so that the handoff can name it: `gh issue create --label bug --title ... --body-file <file>`.
 
-The handoff is a comment on the issue (`gh issue comment N --body-file <file>`). After a new triage its first line says that it replaces the earlier one. It holds, in this order:
+The handoff is a comment on the issue (`gh issue comment N --body-file <file>`). After a new triage its first line says that it replaces the earlier one. It holds, in this order and each as short as it can be (*Simple records*):
 
 1. **Base branch:** its name and the commit it was checked at (`git rev-parse --short origin/<base>`), what has to be merged first, and how many PRs when it is not one;
-2. the problem in one paragraph;
-3. the verified facts, in a table when there are several cases;
-4. the code map;
-5. the decisions: each question, its options, and what the user chose, in their words where they added any. Say that it was the user's choice: `dev` follows it and never reopens it. The settled UI and the settled process belong here, written so that the page is not needed, with its link for reference ([what each holds](references/mockups-and-diagrams.md#what-to-write-down));
-6. the plan with its acceptance criteria, and the tests;
-7. how to reproduce it: commands and scripts verbatim, in a `<details>` block when long;
-8. the pitfalls you hit, and related issues.
+2. the problem and its cause, in one paragraph;
+3. the facts the plan rests on, with how each is known: what you ran and what came out, what you only read, what was not tried;
+4. the decisions, numbered: each question and what the user chose, in their words where they added any. Say that it was the user's choice: `dev` follows it and never reopens it. The settled UI and the settled process belong here, written so that the page is not needed, with its link for reference ([what each holds](references/mockups-and-diagrams.md#what-to-write-down));
+5. the plan with its acceptance criteria, and the cases to test;
+6. how to reproduce it: the steps or commands, a script only when there is no shorter way (in a `<details>` block);
+7. the pitfalls the code does not show, and related issues.
 
 ## 8. Labels and other issues
 

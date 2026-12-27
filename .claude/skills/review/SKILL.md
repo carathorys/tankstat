@@ -48,6 +48,7 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 - **One checkout.** Work in the repository folder itself: no `git worktree` and no other copy of the repository unless the user asks for one. One agent works here at a time, and the LSP indexes only this folder.
 - **Uncommitted changes** you find in the working tree are the user's or an earlier task's. Do not stash, commit or discard them on your own: tell the user what is there and ask.
 - **No force push and no rebase** on your own. A push that is rejected (someone else pushed meanwhile) or not possible (offline, no access) leaves the commits on the local branch: tell the user, and after a rejected one stop.
+- **Simple records.** What goes on GitHub (a handoff, a comment, a new issue, a PR's description) is as short as it can be and holds only the facts that matter: what happens and when, why, what was decided, what is to be done, how to check it. No line references, no code map, no description of how the code looks today: it may change before the next session reads it. Write such evidence down only when the user asks for it; here in the session it is welcome.
 - **The machine's limits:** Vitest with `--maxWorkers=4`, one `dotnet test` process at a time.
 - **An app you start by hand** gets data of its own in a scratch folder: database, uploads, photos, backups, exports, keys and settings file (`scripts/test-e2e.sh` shows the variables). Without them, also with `mise run dev:api`, it opens the developer's own database and migrates it.
 - **Facts over guesses.** A finding without a file:line reference and a concrete failure scenario is marked as uncertain.
@@ -123,7 +124,7 @@ A new verdict replaces the old one: a verdict label the PR already carries comes
 
 ## 6. The summary and the labels
 
-With `--summarize`, post one comment of your own on the PR (`gh pr comment N --body-file <file>`): the head commit reviewed, the level, how many findings and of what kind (or that there are none), what you checked by hand and how, whether something blocks; without `--comment` every finding itself (file:line, what goes wrong and when, its severity); with `--fix` what was fixed (the commits), and what was left and why. Without `--summarize`, post no comment of your own.
+With `--summarize`, post one comment of your own on the PR (`gh pr comment N --body-file <file>`): the head commit reviewed, the level, how many findings and of what kind (or that there are none), what you checked by hand and how, whether something blocks; without `--comment` every finding itself (the file or function by name, what goes wrong and when, its severity); with `--fix` what was fixed (the commits), and what was left and why. Without `--summarize`, post no comment of your own.
 
 Then `gh pr edit N --add-label reviewed --remove-label reviewing`: the review is done, and the claim is released. Of the PR's other labels only `approved` and `changes requested` are yours to change.
 

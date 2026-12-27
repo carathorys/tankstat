@@ -18,7 +18,7 @@ Ask so that the question stands on its own, since the user may see only the dial
 
 Mockups and diagrams are welcome: a clickable mockup of the options for a question about the UI, diagrams for one about a process, built as [mockups-and-diagrams.md](../triage/references/mockups-and-diagrams.md) says. A UI question is not done when the user picks an option, but when they say so in so many words: until then, ask the next questions it opens, and in every round whether it is settled.
 
-Commit and push what is done and green before you ask, so that nothing is lost while the question waits. Go on with the parts the answer does not touch, and wait with those it does. Record each answer (the question, the options, the user's choice) in the PR's description and in a comment on the issue.
+Commit and push what is done and green before you ask, so that nothing is lost while the question waits. Go on with the parts the answer does not touch, and wait with those it does. Record each answer (the question and the user's choice) in the PR's description and in a comment on the issue.
 
 ### The advisor
 
@@ -31,6 +31,7 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 - **One checkout.** Work in the repository folder itself: no `git worktree` and no other copy of the repository unless the user asks for one. One agent works here at a time, and the LSP indexes only this folder.
 - **Uncommitted changes** you find in the working tree are the user's or an earlier task's. Do not stash, commit or discard them on your own: tell the user what is there and ask.
 - **No force push and no rebase** on your own. A push that is rejected (someone else pushed meanwhile) or not possible (offline, no access) leaves the commits on the local branch: tell the user, and after a rejected one stop.
+- **Simple records.** What goes on GitHub (a handoff, a comment, a new issue, a PR's description) is as short as it can be and holds only the facts that matter: what happens and when, why, what was decided, what is to be done, how to check it. No line references, no code map, no description of how the code looks today: it may change before the next session reads it. Write such evidence down only when the user asks for it; here in the session it is welcome.
 - **The machine's limits:** Vitest with `--maxWorkers=4`, one `dotnet test` process at a time.
 - **An app you start by hand** gets data of its own in a scratch folder: database, uploads, photos, backups, exports, keys and settings file (`scripts/test-e2e.sh` shows the variables). Without them, also with `mise run dev:api`, it opens the developer's own database and migrates it.
 
@@ -50,9 +51,9 @@ Claim it as soon as the gate passes and the branch is settled, before you read o
 
 ## 2. Read everything
 
-- The issue and every comment. The handoff is the specification: findings, code map, decisions, plan, acceptance criteria, tests, reproduction.
-- Every linked issue, PR and external page, and the files the handoff names.
-- The code map against the base branch as it is now (`git fetch origin <base>`; the checkout may be on another one): the triage may be older than later changes. Note what moved.
+- The issue and every comment. The handoff is the specification: the decisions, the plan, its acceptance criteria and the cases to test.
+- Every linked issue, PR and external page.
+- The code on the base branch as it is now (`git fetch origin <base>`; the checkout may be on another one). The handoff says what goes wrong and what is wanted, not where: find the places yourself, all of them, and check that what it says still holds, since later changes may have overtaken it.
 
 When the plan no longer fits, say so before coding and adjust it, and record the deviation in the PR and in a comment on the issue.
 
@@ -99,7 +100,7 @@ Each logical step that is done, with its affected tests green, gets its commit a
 
 Raise it with the first push, as a draft with the `WIP` label: `gh pr create --draft --label WIP` (an existing one goes back with `gh pr ready <pr> --undo` and `gh pr edit <pr> --add-label WIP`). Keep pushing to it, and keep its description current.
 
-The description: what changed and why, how it works, the tests run (with figures) and that the full suite is left to CI, the user's answers to questions, what is left out and why, `Closes #N`. Attribution lines as CLAUDE.md says (no session link in a PR description).
+The description is short (*Simple records*): what changed and why, the tests run (with figures) and that the full suite is left to CI, the user's answers to questions, where it departs from the plan, what is left out and why, `Closes #N`. The diff shows how it works. Attribution lines as CLAUDE.md says (no session link in a PR description).
 
 ## 8. Finish
 
