@@ -192,7 +192,7 @@ public class TelemetryTests
         Assert.DoesNotContain(graphQL.SelectMany(s => s.TagObjects),
             t => t.Key is "graphql.http.request.extensions" or "graphql.http.request.operation" or "graphql.http.request.query.hash" or "graphql.field.alias" or "graphql.field.path" or "graphql.document.body");
         Assert.Contains(graphQL, s => s.GetTagItem("graphql.error.count") is not null); // the refusals are still counted
-        Assert.Contains(exported.Spans, s => (s.GetTagItem("url.query") as string) == "?resetToken=Redacted");
+        Assert.Contains(exported.Spans, s => (s.GetTagItem("url.query") as string) == "resetToken=Redacted");
         Assert.DoesNotContain(exported.Spans.SelectMany(s => s.TagObjects), t => t.Key == ClientValueRedaction.UserAgent);
         Assert.DoesNotContain(exported.Spans, s => s.Source.Name.Contains("EntityFramework", StringComparison.Ordinal)); // off by default
     }
@@ -393,7 +393,7 @@ public class TelemetryTests
         activity.SetTag("db.query.parameter.@name", VehicleName);
         activity.SetTag("url.path", "/graphql");
         activity.SetTag("db.query.text", "SELECT 1");
-        activity.SetTag(ClientValueRedaction.UrlQuery, $"?resetToken={TokenInQuery}&lang=hu"); // as the instrumentation records it with its own redaction switched off
+        activity.SetTag(ClientValueRedaction.UrlQuery, $"?resetToken={TokenInQuery}&lang=hu"); // with its "?", as the instrumentation recorded it before 1.22.0, its own redaction switched off
         activity.SetTag(ClientValueRedaction.UrlFull, $"https://idp.example/token?code={TokenInQuery}#frag");
         activity.SetTag(ClientValueRedaction.DocumentHash, PersistedHash);
 
@@ -402,6 +402,7 @@ public class TelemetryTests
         Assert.Equal(["url.path", "db.query.text", ClientValueRedaction.UrlQuery, ClientValueRedaction.UrlFull], activity.TagObjects.Select(t => t.Key));
         Assert.Equal("?resetToken=Redacted&lang=Redacted", activity.GetTagItem(ClientValueRedaction.UrlQuery));
         Assert.Equal("https://idp.example/token?code=Redacted#frag", activity.GetTagItem(ClientValueRedaction.UrlFull));
+        Assert.Equal("resetToken=Redacted&lang=Redacted", ClientValueRedaction.RedactQuery("resetToken=zzzz&lang=hu")); // url.query without its "?", as ASP.NET Core's instrumentation records it since 1.22.0
     }
 
     [Fact]
@@ -430,7 +431,7 @@ public class TelemetryTests
         await app.NewClient().GetAsync($"/?resetToken={TokenInQuery}");
         await Settled(app, exported, 1);
 
-        Assert.Contains(exported.Spans, s => (s.GetTagItem(ClientValueRedaction.UrlQuery) as string) == "?resetToken=Redacted");
+        Assert.Contains(exported.Spans, s => (s.GetTagItem(ClientValueRedaction.UrlQuery) as string) == "resetToken=Redacted");
         Assert.DoesNotContain(Texts(exported), t => t.Text.Contains(TokenInQuery, StringComparison.Ordinal));
     }
 
