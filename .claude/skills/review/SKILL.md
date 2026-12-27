@@ -116,7 +116,7 @@ GitHub does not let an account approve its own PR or request changes on it, so c
 | One open, with `--comment` | `gh pr review N --request-changes --body "<the required findings, one line each, pointing to their inline comments>"` | `gh pr edit N --add-label "changes requested"`, no review |
 | One open, without `--comment` | neither an approval nor a request: only the report says it (and the `--summarize` comment) | the same, no label |
 
-A new verdict replaces the old one: the two labels exclude each other, and the last row takes both off (`gh pr edit N --remove-label "<name>"`). An approval of ours that a new review no longer supports is replaced by the request for changes, or without `--comment` dismissed: `gh api -X PUT repos/{owner}/{repo}/pulls/N/reviews/<id>/dismissals -f message="..." -f event=DISMISS`, with the numeric id from `gh api repos/{owner}/{repo}/pulls/N/reviews` (`gh pr view` gives another kind).
+A new verdict replaces the old one: a verdict label the PR already carries comes off unless the new verdict sets the same one, so in the last row always (`gh pr edit N --remove-label "<name>"`). An approval of ours that a new review no longer supports is replaced by the request for changes, or without `--comment` dismissed: `gh api -X PUT repos/{owner}/{repo}/pulls/N/reviews/<id>/dismissals -f message="..." -f event=DISMISS`, with the numeric id from `gh api repos/{owner}/{repo}/pulls/N/reviews` (`gh pr view` gives another kind).
 
 ## 6. The summary and the labels
 
