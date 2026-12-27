@@ -76,6 +76,7 @@ public static class DependencyInjection
         services.AddScoped<SetupGate>();
         services.AddScoped<SetupService>();
         services.AddScoped<RestoreService>();
+        services.AddScoped<BackupAccess>();
         services.AddScoped<BackupAdminService>();
         // The command line runs from the root services, without a scope; the writer only once a backup is written (keygen and decrypt
         // must not read the Backups settings that making it reads).

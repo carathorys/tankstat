@@ -1,9 +1,7 @@
 using Microsoft.Extensions.Options;
 using Tankstat.Application.Backups;
 using Tankstat.Application.Images;
-using Tankstat.Application.Setup;
 using Tankstat.Domain;
-using Tankstat.Domain.Instance;
 
 namespace Tankstat.Application.UnitTests;
 
@@ -55,9 +53,8 @@ public class BackupHoldTests
         folder.Points["held.zip"] = w.Clock.GetUtcNow().AddDays(-1);
         folder.Points["free.zip"] = null;
         var unused = new Unused();
-        var code = new OneTimeCode();
         var service = new BackupAdminService(
-            w.Access, new SetupGate(new SetupStatus(), new InMemorySetupStore(w.Users, w.Vehicles) { Phase = SetupPhase.Completed }, code), folder, new NoSettingsFile(),
+            new BackupAccess(w.Access, w.SetupGate, w.Code), w.SetupGate, folder, new NoSettingsFile(),
             unused, unused, unused, unused, new BackupOptions().Create(), Options.Create(new StorageOptions()), w.Clock, w.Log.For<BackupAdminService>());
         return (w, folder, service);
     }

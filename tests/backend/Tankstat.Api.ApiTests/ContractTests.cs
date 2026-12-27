@@ -416,13 +416,31 @@ public class ContractTests
     [InlineData("mutation { holdBackup(file: \"tankstat-backup-20260101T000000Z.zip\", hold: false) }")]
     [InlineData("mutation { deleteBackup(file: \"tankstat-backup-20260101T000000Z.zip\") }")]
     [InlineData("{ backupDetails(file: \"tankstat-backup-20260101T000000Z.zip\") { file held } }")]
+    public async Task WithSignInOff_HoldingReleasingDeletingAndOpeningABackup_AreOpen(string operation)
+    {
+        // The contract server runs with sign-in off, where the Backups page is open like the rest (#349): only the missing file is refused.
+        var body = await Query(operation);
+
+        Assert.Equal("backup.notFound", body.GetProperty("errors")[0].GetProperty("extensions").GetProperty("key").GetString());
+    }
+
+    [Fact]
+    public async Task WithSignInOff_TheBackupsPageAnswers_AndAFullRestoreStillNeedsTheCode()
+    {
+        var overview = await Query("{ backups { folder restorePoints { file } run { running } settings { maxUploadMb passphraseMinLength } } }");
+        Assert.False(overview.TryGetProperty("errors", out _), overview.ToString());
+
+        var restore = await Query("mutation { restoreBackup(input: { file: \"tankstat-backup-20260101T000000Z.zip\" }) { file } }");
+        Assert.Equal("backup.codeRequired", restore.GetProperty("errors")[0].GetProperty("extensions").GetProperty("key").GetString());
+    }
+
+    [Theory]
     [InlineData("mutation { openCarRestore(file: \"tankstat-backup-20260101T000000Z.zip\") { token } }")]
     [InlineData("{ restorePeople { id email } }")]
     [InlineData("{ restoreCars(token: \"x\", skip: 0, take: 10) { total } }")]
     [InlineData("{ myRestoreRun { id } }")]
-    public async Task HoldingReleasingDeletingOrOpeningABackup_IsRefused_WithoutAnAdministrator(string operation)
+    public async Task RestoringCars_IsRefused_WithoutAnAdministrator(string operation)
     {
-        // The contract server runs with sign-in off, where no administrator exists: the server itself refuses these, whatever the page shows.
         var body = await Query(operation);
 
         Assert.Equal("auth.adminRequired", body.GetProperty("errors")[0].GetProperty("extensions").GetProperty("key").GetString());
