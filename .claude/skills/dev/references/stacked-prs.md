@@ -6,4 +6,4 @@ One PR is the default. Several are for separate parts that are divided between a
 - **Titles and descriptions.** Titles end in `(N/total)`; when the plan grows, correct the total in the earlier titles too, and say why. Each description names the PRs below and above it. Only the last one says `Closes #N`, the others `Part of #N`.
 - **Each PR on its own** follows the skill: raised with its first push, a draft with `WIP` while it is worked on, ready when its part is done. Go on to the next one without stopping to report. The `in progress` claim comes off when the last one is ready.
 - **A change to a lower PR** (a review fix, a solved conflict) is carried up into the ones above it by merging, never by a rebase or a force push. Check for conflicts from the bottom up.
-- **After a merge:** when a lower PR is merged and GitHub has not retargeted the next one, `gh pr edit M --base main`.
+- **After a merge:** when a lower PR is merged and GitHub has not retargeted the next one, `gh pr edit M --base <the branch it was merged into>`.

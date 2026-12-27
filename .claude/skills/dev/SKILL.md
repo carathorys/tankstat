@@ -18,7 +18,7 @@ Ask so that the question stands on its own, since the user may see only the dial
 
 Mockups and diagrams are welcome: a clickable mockup of the options for a question about the UI, diagrams for one about a process, built as [mockups-and-diagrams.md](../triage/references/mockups-and-diagrams.md) says. A UI question is not done when the user picks an option, but when they say so in so many words: until then, ask the next questions it opens, and in every round whether it is settled.
 
-Commit and push what is done and green before you ask, so that nothing is lost while the question waits. Go on with the parts the answer does not touch (before you ask, when the question blocks your turn), and wait with those it does. Record each answer (the question, the options, the user's choice) in the PR's description and in a comment on the issue.
+Commit and push what is done and green before you ask, so that nothing is lost while the question waits. Go on with the parts the answer does not touch, and wait with those it does. Record each answer (the question, the options, the user's choice) in the PR's description and in a comment on the issue.
 
 ### The advisor
 
@@ -30,9 +30,9 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 
 - **One checkout.** Work in the repository folder itself: no `git worktree` and no other copy of the repository unless the user asks for one. One agent works here at a time, and the LSP indexes only this folder.
 - **Uncommitted changes** you find in the working tree are the user's or an earlier task's. Do not stash, commit or discard them on your own: tell the user what is there and ask.
-- **No force push and no rebase** on your own. When a push is rejected or not possible, stop: leave the commits on the local branch and tell the user.
+- **No force push and no rebase** on your own. A push that is rejected (someone else pushed meanwhile) or not possible (offline, no access) leaves the commits on the local branch: tell the user, and after a rejected one stop.
 - **The machine's limits:** Vitest with `--maxWorkers=4`, one `dotnet test` process at a time.
-- **An app you start by hand** gets data of its own in a scratch folder (the variables that `scripts/test-api.sh` sets). Without them, also with `mise run dev:api`, it opens the developer's own database and migrates it.
+- **An app you start by hand** gets data of its own in a scratch folder: database, uploads, photos, backups, exports, keys and settings file (`scripts/test-e2e.sh` shows the variables). Without them, also with `mise run dev:api`, it opens the developer's own database and migrates it.
 
 ## 1. The gate, then the claim
 
@@ -73,7 +73,7 @@ A new or changed user flow always gets its Playwright test in `src/frontend/tank
 
 ## 5. Test what the change affects
 
-Run only the tests the change affects, while working and before a commit or push alike. CI runs the whole suite on the PR (`.github/workflows/ci.yml`), so do not run it here, not even before you mark the PR ready.
+Run only the tests the change affects, while working and before a commit or push alike. CI runs the whole suite on the PR (`.github/workflows/ci.yml`; nothing when only Markdown changed), so do not run it here, not even before you mark the PR ready.
 
 | Changed | Run |
 | --- | --- |
@@ -103,7 +103,7 @@ The description: what changed and why, how it works, the tests run (with figures
 
 The work is finished when the plan is done, the acceptance criteria are met, tests and docs are in, the affected tests are green and the branch merges cleanly.
 
-1. **No merge conflicts.** Fetch the base (`git fetch origin <base>`). `git merge-tree --write-tree --name-only HEAD origin/<base>` lists the files that conflict, and `gh pr view <pr> --json mergeable,mergeStateStatus` should say `MERGEABLE` (`UNKNOWN` right after a push: ask again). Solve conflicts by merging the base into the branch (`git merge origin/<base>`): read what it changed (`git log HEAD..origin/<base>`), keep both sides' intent (a decision between them is the user's), run the tests the conflicting files affect (step 5), commit the merge and push.
+1. **No merge conflicts.** Fetch the PR's base (`git fetch origin <base>`; for a stacked PR the branch below it). `git merge-tree --write-tree --name-only HEAD origin/<base>` lists the files that conflict, and `gh pr view <pr> --json mergeable,mergeStateStatus` should say `MERGEABLE` (`UNKNOWN` right after a push: ask again). Solve conflicts by merging the base into the branch (`git merge origin/<base>`): read what it changed (`git log HEAD..origin/<base>`), keep both sides' intent (a decision between them is the user's), run the tests the conflicting files affect (step 5), commit the merge and push.
 2. **Ready.** `gh pr edit <pr> --remove-label WIP`, `gh pr ready <pr>`, and the description up to date. Do not wait for CI.
 3. **Release the claim.** `gh issue edit N --remove-label "in progress"`, and a comment on the issue with the PR's link. A review fix later on needs no new claim.
 4. **CI.** When its result arrives while the session lasts (`gh pr checks <pr>`) and a check is red, fix it on the branch like any other step.

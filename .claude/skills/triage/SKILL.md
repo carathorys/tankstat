@@ -38,7 +38,7 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 - **No source file changes.** Probes live in a scratch folder outside the repository, or are deleted before you finish. They are never committed.
 - **Few tests.** Only those the reproduction needs, never the full suite.
 - **The machine's limits:** Vitest with `--maxWorkers=4`, one `dotnet test` process at a time.
-- **An app you start by hand** gets data of its own in a scratch folder (the variables that `scripts/test-api.sh` sets). Without them, also with `mise run dev:api`, it opens the developer's own database and migrates it.
+- **An app you start by hand** gets data of its own in a scratch folder: database, uploads, photos, backups, exports, keys and settings file (`scripts/test-e2e.sh` shows the variables). Without them, also with `mise run dev:api`, it opens the developer's own database and migrates it.
 - **Facts over guesses.** A claim without a file:line reference or a reproduction is marked as such.
 
 ## 1. Claim the issue
@@ -51,7 +51,7 @@ Claim it as soon as it is picked, before any analysis, so that no other agent st
 
 `gh issue view N --json number,title,state,labels,body,comments` (outside a terminal, `--comments` prints the comments without the issue's own text). Follow every linked issue, PR and external page, and read the files it names. Restate the problem in one paragraph before you turn to the code.
 
-When another open issue describes the same problem, go on with the one that has the better discussion: claim that one too, and its handoff carries what only the other one says.
+When another open issue describes the same problem, go on with the one that has the better discussion: claim that one too (step 1 holds for it as well), and its handoff carries what only the other one says.
 
 ## 3. Find the code
 
@@ -73,7 +73,9 @@ Then the plan: numbered steps, each with an acceptance criterion; the tests to a
 
 ## 7. Write the handoff
 
-A comment on the issue (`gh issue comment N --body-file <file>`), in this order:
+A separate bug found on the way is not fixed here. File it first, with what you know, so that the handoff can name it: `gh issue create --label bug --title ... --body-file <file>`.
+
+The handoff is a comment on the issue (`gh issue comment N --body-file <file>`), in this order:
 
 1. the problem in one paragraph;
 2. the verified facts, in a table when there are several cases;
@@ -88,7 +90,6 @@ A comment on the issue (`gh issue comment N --body-file <file>`), in this order:
 
 - `gh issue edit N --add-label triaged --remove-label triaging` once the handoff is posted: the issue is ready for `dev`, and the claim is released.
 - The duplicate M (step 2) is closed once the handoff stands on N, the issue that is kept: `gh issue close M --duplicate-of N`, `gh issue edit M --add-label duplicate --remove-label triaging`.
-- A separate bug found on the way: file it with what you know (`gh issue create --label bug --title ... --body-file <file>`) and name it in the handoff; do not fix it.
 
 ## 9. Report
 
