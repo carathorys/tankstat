@@ -13,7 +13,7 @@ This skill works in any coding agent that reads `SKILL.md` files (Claude Code fr
 
 - **The advisor:** a second opinion from a stronger reviewer that sees the whole session (Claude Code: the `advisor` tool; elsewhere a reviewer model or subagent your agent offers, given the task, what you found and the question). Without one, say so once and go on with your own judgement; the user still takes every decision this skill gives them.
 - **Asking the user:** a question that stands on its own, with the options and your recommendation first, answered by picking one or writing their own (Claude Code: `AskUserQuestion`; elsewhere a message with numbered options, then wait for the answer).
-- **A clickable mockup or diagram page:** one self-contained HTML page the user opens and clicks through, never in the repository (Claude Code: an Artifact, after loading `artifact-design`, and `artifact-diagramming` for diagrams; elsewhere an HTML file in a scratch folder outside the repository, its path given to the user). Republishing it keeps its link or path.
+- **A clickable mockup or diagram page:** one self-contained HTML page the user opens and clicks through, never in the repository (Claude Code: an artifact, after reading the design and diagram guidance your session offers with it; elsewhere an HTML file in a scratch folder outside the repository, its path given to the user). Republishing it keeps its link or path.
 - **Code lookups:** the LSP where your agent has one (Claude Code: the `LSP` tool), grep otherwise.
 - **No second checkout:** no `git worktree` and no isolated copy of the repository (Claude Code: `EnterWorktree`) unless the user asks for one.
 - **The project's rules** apply to every agent: CLAUDE.md from *Toolchain and commands* on, the `.claude/rules/` file of each area, and the attribution lines CLAUDE.md names (use your own tool's line in place of "Generated with Claude Code"). Where this skill says "memory", that is Claude Code's memory; other agents skip it.
@@ -61,14 +61,14 @@ Every fix, feature or other piece of work gets a **new branch in the main checko
 1. **The working tree must be clean:** `git status -sb`. Uncommitted changes (the previous task's or the user's) are never stashed, committed or thrown away on your own: tell the user and ask what to do.
 2. **The base, fresh from the remote.** By default the latest `main`: `git fetch origin main`. **When the user names another branch** (a stacked PR built on an open one, a release branch), that branch is the base instead: `git fetch origin <base>`, and the PR targets it. Never choose another base on your own.
 3. **Create the branch from that base and switch to it:**
-   `git switch -c fix/<kebab> origin/<base>` (`feature/<kebab>` for a feature; CLAUDE.md or memory may hold stricter naming; follow them). Run `mise run install` (CLAUDE.md) when the lockfiles changed since the last install.
+   `git switch --no-track -c fix/<kebab> origin/<base>` (without `--no-track` the branch follows `origin/<base>` and a plain `git push` is refused; `feature/<kebab>` for a feature; CLAUDE.md or memory may hold stricter naming; follow them). Run `mise run install` (CLAUDE.md) when the lockfiles changed since the last install.
 4. **Never work on `main`** itself.
 
 ## 3. Implement
 
 - Follow the plan and the repository's conventions (CLAUDE.md and the area's file in `.claude/rules/`: layering, i18n, accessibility, docs that must be updated with a behaviour change).
 - Add the tests the plan lists; the acceptance criteria are the definition of done. A new or changed user flow always gets its Playwright test in `src/frontend/tankstat-react/e2e` (CLAUDE.md, `.claude/rules/e2e.md`), also when the plan forgot it; run that test file (`mise run test:e2e -- <file>`, `-g` for one test) before the commit that adds or changes it.
-- Respect the machine's limits named in CLAUDE.md or memory (e.g. Vitest `--maxWorkers=4`, one `dotnet test` process at a time).
+- Respect the machine's limits: Vitest with `--maxWorkers=4`, one `dotnet test` process at a time.
 
 ## 4. Tests: only the affected ones; CI runs the whole suite
 
