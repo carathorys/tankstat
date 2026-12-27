@@ -10,7 +10,7 @@ The README is short on purpose (what it is, the features by name, a quick start,
 
 Everything outside this section holds for every change.
 
-**A contribution** (you work for anybody but the maintainer, whose GitHub account is `carathorys`; when you cannot tell, take it for one):
+**A contribution** (you work for anybody but the maintainer, whose GitHub account is `carathorys`; `gh api user --jq .login` says whose yours is, and when you cannot tell, take it for one):
 
 - Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it says what a pull request needs and how it is reviewed. The description follows `.github/PULL_REQUEST_TEMPLATE.md`.
 - Run the whole `mise run test` before you finish a change. A new or changed user flow also needs a real-browser test: write it, and run its file (`mise run test:e2e -- <file>`).
