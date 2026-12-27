@@ -12,6 +12,7 @@ import { useTranslation } from 'react-i18next'
 import { useSearchParams } from 'react-router'
 import { ConfirmDialog } from '../../components/ConfirmDialog.tsx'
 import { Loading } from '../../components/Loading.tsx'
+import { visuallyHidden } from '../../components/visuallyHidden.ts'
 import { todayIso } from '../../forms/dates.ts'
 import { RetireTyreSetDocument, UnretireTyreSetDocument, VehicleTyresDocument, type DistanceUnit, type TyreSeason } from '../../gql/generated.ts'
 import { useFormat } from '../../i18n/format.ts'
@@ -194,13 +195,14 @@ function SingleTyres({
   const cells = Object.fromEntries(
     placed.map((x) => {
       const corner = x.corner as ExactCorner
+      const named = { corner: corners.title(corner), label: x.tyre.label, distance: distance(x), age: words.age(x.tyre) }
       return [corner, (
         <TyreButton
           key={x.tyre.id}
           corner={corner}
           label={x.tyre.label}
           lines={[...(x.tyre.name ? [x.tyre.name] : []), distance(x), words.age(x.tyre), ...(spent(x) ? [spent(x)] : [])]}
-          name={[t('tyres.single.tyreName', { corner: corners.title(corner), label: x.tyre.label, distance: distance(x), age: words.age(x.tyre) }), spent(x)].filter(Boolean).join(', ')}
+          name={[x.tyre.name ? t('tyres.single.tyreNameOwn', { ...named, name: x.tyre.name }) : t('tyres.single.tyreName', named), spent(x)].filter(Boolean).join(', ')}
           onClick={() => setOpened(x.tyre.id)}
         />
       )]
@@ -248,6 +250,16 @@ function SingleTyres({
   )
 }
 
+/**
+ * Between two parts of a row that is named by its text (#346): a comma for a screen reader's pause, never drawn, and a space, which is
+ * not drawn either at a part's edge but keeps the shown words from running together ("2026Puncture").
+ */
+const Pause = () => (
+  <>
+    <span style={visuallyHidden}>,</span>{' '}
+  </>
+)
+
 /** The tab's *Retired* rows of single tyres (#289): its label, its set, why and the day; each opens the tyre's dialog, read only. */
 function RetiredTyres({
   tyres, vehicleId, unit, rows, pending,
@@ -277,7 +289,7 @@ function RetiredTyres({
               >
                 <Typography component="span" variant="body2" sx={{ fontWeight: 700 }}>
                   {info.tyre.label}
-                </Typography>
+                </Typography>{' '}
                 <Typography component="span" variant="body2" sx={{ color: 'text.secondary', overflowWrap: 'anywhere' }}>
                   {t('tyres.replace.retiredRow', { set: set.name, why, date })}
                 </Typography>
@@ -568,21 +580,27 @@ function TyreLog({ tyres, vehicleId, unit, canLog }: { tyres: Tyres; vehicleId: 
             const odometer = entry.odometer != null ? words.distance(entry.odometer) : on ? words.distance(on.value, on.approximate) : worked ? t('tyres.beforeLog') : null
             // A line the device made in the server's place has no id the server knows: it is changed once its change is synced.
             const changeable = canLog && !isDeviceLine(entry)
+            const amount = entryWords.amount(entry)
+            const more = [odometer, entry.note].filter(Boolean).join(' · ')
+            // The button has no label of its own: its name is this text, in the order shown (Label in Name, #346), a pause between the parts.
             const body = (
               <Box sx={{ flex: 1, minWidth: 0, textAlign: 'start' }}>
                 <Stack direction="row" sx={{ gap: 1, alignItems: 'center', flexWrap: 'wrap' }}>
                   <Typography component="span" variant="body2" sx={{ fontWeight: 700, fontVariantNumeric: 'tabular-nums' }}>
                     {format.date(entry.day)}
+                    <Pause />
                   </Typography>
                   <Chip size="small" variant="soft" label={entryWords.kind(entry.kind)} />
                   {set && (
                     <Typography component="span" variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                      <Pause />
                       {set}
                     </Typography>
                   )}
-                  {entryWords.amount(entry) && (
+                  {amount && (
                     <Typography component="span" variant="body2" sx={{ ml: { sm: 'auto' }, fontWeight: 600, fontVariantNumeric: 'tabular-nums', whiteSpace: 'nowrap' }}>
-                      {entryWords.amount(entry)}
+                      <Pause />
+                      {amount}
                       {beyond.length > 0 && (
                         <Typography component="span" variant="body2" sx={{ fontWeight: 400, color: 'text.secondary', whiteSpace: 'normal' }}>
                           {` · ${t('tyres.entries.sharedWith', { tyres: labelsOf(tyres, beyond) })}`}
@@ -591,9 +609,10 @@ function TyreLog({ tyres, vehicleId, unit, canLog }: { tyres: Tyres; vehicleId: 
                     </Typography>
                   )}
                 </Stack>
-                {(odometer || entry.note) && (
+                {more && (
                   <Typography component="span" variant="body2" sx={{ display: 'block', color: 'text.secondary', overflowWrap: 'anywhere' }}>
-                    {[odometer, entry.note].filter(Boolean).join(' · ')}
+                    <Pause />
+                    {more}
                   </Typography>
                 )}
               </Box>
@@ -610,7 +629,6 @@ function TyreLog({ tyres, vehicleId, unit, canLog }: { tyres: Tyres; vehicleId: 
                     {...(asked && lines.some((l) => l.id === asked) ? { open: true, onOpenChange: closeAsked } : {})}
                     trigger={
                       <ButtonBase
-                        aria-label={`${entryWords.name(tyres, entry, lines)}${beyond.length > 0 ? `, ${t('tyres.entries.sharedWith', { tyres: labelsOf(tyres, beyond) })}` : ''}`}
                         sx={{ flex: 1, minWidth: 0, minHeight: 44, justifyContent: 'flex-start', borderRadius: 2, px: 1, py: 0.75, '&:hover': { bgcolor: 'action.hover' } }}
                       >
                         {body}

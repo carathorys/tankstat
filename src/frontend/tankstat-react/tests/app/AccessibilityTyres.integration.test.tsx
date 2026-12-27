@@ -5,7 +5,7 @@ import { check, setup, setupAccessibilityTests } from '../support/accessibility.
 import { findDateField, typeDate } from '../support/dates.ts'
 import { graphql } from '../support/graphql.ts'
 import { server } from '../support/server.ts'
-import { brokenUpSummer, fakeTyres, tyreSummer, tyreWinter } from '../support/tyres.ts'
+import { brokenUpSummer, fakeTyres, tyreSummer, tyreWinter, tyreLogRow } from '../support/tyres.ts'
 
 // A vehicle's tyres (#287): the tab, its dialogs and the tyre log's (#288).
 setupAccessibilityTests()
@@ -110,7 +110,7 @@ it('the tyre log’s entry dialogs and the remove dialog are labelled and free o
   await check(document.body)
   await ui.click(within(add).getByRole('button', { name: 'Cancel' }))
 
-  await ui.click(screen.getByRole('button', { name: 'Tyre swap, Michelin Primacy 4, Mar 28, 2026' }))
+  await ui.click(screen.getByRole('button', { name: tyreLogRow('Tyre swap', 'Michelin Primacy 4', 'Mar 28, 2026') }))
   const edit = await screen.findByRole('dialog', { name: 'Edit entry' })
   await check(document.body) // the kind and the set disabled, with why in their hints
   await ui.click(within(edit).getByRole('button', { name: 'Cancel' }))
@@ -158,11 +158,11 @@ it('an entry for several tyres, the ask on save of a shared amount and a row’s
   await ui.click(await screen.findByRole('button', { name: 'Add entry' }))
   const add = await screen.findByRole('dialog', { name: 'Add entry' })
   await ui.click(within(add).getByRole('checkbox', { name: 'The whole set' }))
-  await ui.click(within(add).getByRole('button', { name: 'Tyre S3, rear left' }))
+  await ui.click(within(add).getByRole('button', { name: 'S3, rear left tyre' }))
   await check(add) // the car picture's toggles
   await ui.click(within(add).getByRole('button', { name: 'Cancel' }))
 
-  await ui.click(await screen.findByRole('button', { name: /^Puncture repaired, Michelin Primacy 4 · S3, S4,/ }))
+  await ui.click(await screen.findByRole('button', { name: tyreLogRow('Puncture repaired', 'Michelin Primacy 4 · S3, S4') }))
   const edit = await screen.findByRole('dialog', { name: 'Edit entry' })
   await ui.click(within(edit).getByRole('checkbox', { name: 'Tyre S4' }))
   await ui.clear(within(edit).getByRole('textbox', { name: 'Paid' }))
@@ -183,12 +183,12 @@ it('the replace dialog and the retired tyres’ rows are labelled and free of vi
   await ui.click(within(await screen.findByRole('article', { name: 'Michelin Primacy 4' })).getByRole('button', { name: 'History' }))
   await ui.click(within(await screen.findByRole('dialog', { name: 'Michelin Primacy 4' })).getByRole('button', { name: 'Replace tyres' }))
   const replace = await screen.findByRole('dialog', { name: 'Replace tyres' })
-  await ui.click(within(replace).getByRole('button', { name: 'Tyre S2, front right' }))
+  await ui.click(within(replace).getByRole('button', { name: 'S2, front right tyre' }))
   await check(replace) // the new tyre's fields
   await ui.click(within(replace).getByRole('button', { name: 'Cancel' }))
   await ui.click(within(screen.getByRole('dialog', { name: 'Michelin Primacy 4' })).getByRole('button', { name: 'Cancel' }))
 
-  expect(await screen.findByRole('button', { name: /^Tyre S0, Michelin Primacy 4, retired on/ })).toBeInTheDocument()
+  expect(await screen.findByRole('button', { name: /^Retired tyre S0, Michelin Primacy 4 · / })).toBeInTheDocument()
   await check(document.body)
 })
 

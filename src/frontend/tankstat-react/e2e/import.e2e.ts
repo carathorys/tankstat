@@ -214,7 +214,7 @@ test.describe('from a Tankstat backup', () => {
     await page.getByRole('tab', { name: 'Tyres' }).click()
     await expect(page.getByRole('cell', { name: 'Nordic winter' }).first()).toBeVisible()
     // The puncture of W1 with its note and amount, on the tyre log.
-    const puncture = page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: 'Puncture repaired, Nordic winter · W1, Dec 2, 2025, €25.00' })
+    const puncture = page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: /^Dec 2, 2025 ?, Puncture repaired ?, Nordic winter · W1 ?, €25\.00/ })
     await expect(puncture).toContainText('A nail')
     await expectSoundLayout(page)
   })

@@ -1,5 +1,5 @@
 import { expect, test, type BrowserContext, type Locator, type Page } from '@playwright/test'
-import { addDueRecurring, addVehicle, graphql, logRefueling, openVehicle, pageLoaded, signIn, signInAsNewUser } from './support/app.ts'
+import { addDueRecurring, addVehicle, graphql, logRefueling, openVehicle, pageLoaded, signIn, signInAsNewUser, tyreLogRow } from './support/app.ts'
 import { expectSoundLayout } from './support/layout.ts'
 
 /**
@@ -176,7 +176,7 @@ test('keeps tyre changes made offline (a swap, a trash, a retire, a reading, an 
   await expect(page.getByRole('heading', { name: 'Retired' })).toBeVisible()
 
   // The waiting swap's reading corrected on its line of the tyre log.
-  await page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: /^Tyre swap, Continental WinterContact/ }).click()
+  await page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: tyreLogRow('Tyre swap', 'Continental WinterContact') }).click()
   const reading = page.getByRole('dialog', { name: 'Edit entry' })
   await reading.getByLabel(/^Odometer/).fill('1550')
   await reading.getByRole('button', { name: 'Save' }).click()
@@ -188,7 +188,7 @@ test('keeps tyre changes made offline (a swap, a trash, a retire, a reading, an 
   await paid.getByLabel(/^Paid/).fill('9000')
   await paid.getByRole('button', { name: 'Save' }).click()
   await expect(paid).toBeHidden()
-  await expect(page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: /^Puncture repaired, .*9,000/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: /, Puncture repaired .*9,000/ })).toBeVisible()
   // On the Expenses tab, the expense it will make: new, not synced, with its chip.
   await page.getByRole('tab', { name: 'Expenses' }).click()
   const waitingExpense = page.getByRole('row').filter({ hasText: /^.*Puncture repaired/ })
@@ -288,14 +288,14 @@ test('a flat on two tyres of a whole set offline: the set tracked tyre by tyre o
   const add = page.getByRole('dialog', { name: 'Add entry' })
   await expect(add.getByText(/^You are offline\./)).toBeVisible()
   await add.getByRole('checkbox', { name: 'The whole set' }).click()
-  await add.getByRole('button', { name: 'The rear left tyre' }).click()
-  await add.getByRole('button', { name: 'The rear right tyre' }).click()
+  await add.getByRole('button', { name: 'S3, rear left tyre' }).click()
+  await add.getByRole('button', { name: 'S4, rear right tyre' }).click()
   await add.getByLabel(/^Paid/).fill('13000')
   await add.getByRole('button', { name: 'Save' }).click()
   await expect(add).toBeHidden()
   await expect(summer.getByText('Changed · not synced')).toBeVisible()
   await expect(summer.getByRole('button', { name: /^Rear left: tyre S3,/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Puncture repaired, Michelin Primacy 4 · S3, S4,/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: tyreLogRow('Puncture repaired', 'Michelin Primacy 4 · S3, S4') })).toBeVisible()
   await expectSoundLayout(page)
 
   await context.setOffline(false)
@@ -400,7 +400,7 @@ test('an expense with tyre details saved offline: shown on the Expenses tab and 
   await edit.getByRole('button', { name: /^Save/ }).click()
   await expect(edit).toBeHidden()
   await page.getByRole('tab', { name: 'Tyres' }).click()
-  await expect(page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: /^Wheel balancing, Michelin Primacy 4,/ })).toContainText('12,500')
+  await expect(page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: tyreLogRow('Wheel balancing', 'Michelin Primacy 4') })).toContainText('12,500')
   await expectSoundLayout(page)
 
   await context.setOffline(false)
@@ -444,7 +444,7 @@ test('a visit with tyre details saved offline: its line on the tyre log at once,
   await done.getByRole('button', { name: 'Mark as done' }).click()
   await expect(done).toBeHidden()
   await page.getByRole('tab', { name: 'Tyres' }).click()
-  await expect(page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: /^Wheel balancing, Michelin Primacy 4,/ })).toContainText('9,000')
+  await expect(page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: tyreLogRow('Wheel balancing', 'Michelin Primacy 4') })).toContainText('9,000')
   await expectSoundLayout(page)
 
   await context.setOffline(false)
@@ -489,7 +489,7 @@ test("a waiting visit edited on Waiting to sync without its tyre details: says a
   await done.getByRole('button', { name: 'Mark as done' }).click()
   await expect(done).toBeHidden()
   await page.getByRole('tab', { name: 'Tyres' }).click()
-  await page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: /^Wheel balancing, Michelin Primacy 4,/ }).click()
+  await page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: tyreLogRow('Wheel balancing', 'Michelin Primacy 4') }).click()
   const entry = page.getByRole('dialog', { name: 'Edit entry' })
   await entry.getByLabel('Note').fill('Valves checked')
   await entry.getByRole('button', { name: 'Save' }).click()

@@ -337,7 +337,7 @@ function WhereEachTyre({
           corner={corner}
           label={x.tyre.label}
           lines={[words.of(corner)]}
-          name={`${words.title(corner)}: ${t('tyres.single.tyreTitle', { label: x.tyre.label })}`}
+          name={t('tyres.single.labelAtCorner', { label: x.tyre.label, corner: words.of(corner) })}
           pressed={picked === x.tyre.id}
           onClick={() => {
             if (mode === 'unsure') return

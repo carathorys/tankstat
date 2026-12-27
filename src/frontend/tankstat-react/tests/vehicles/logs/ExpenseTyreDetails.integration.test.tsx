@@ -138,8 +138,8 @@ it('makes a line for each tyre tapped on a broken-up set, sharing the expense', 
   await ui.click(within(group).getByRole('combobox', { name: 'What was done' }))
   await ui.click(await screen.findByRole('option', { name: 'Valve replaced' }))
   await ui.click(within(group).getByRole('checkbox', { name: 'The whole set' }))
-  await ui.click(within(group).getByRole('button', { name: /^Tyre S3/ }))
-  await ui.click(within(group).getByRole('button', { name: /^Tyre S4/ }))
+  await ui.click(within(group).getByRole('button', { name: /^S3, / }))
+  await ui.click(within(group).getByRole('button', { name: /^S4, / }))
   await ui.type(within(dialog).getByLabelText('Amount'), '8000')
   await ui.click(within(dialog).getByRole('button', { name: 'Add expense' }))
 
@@ -260,7 +260,7 @@ it('keeps an expense with tyre details on the device, its line shown on the tyre
   expect(outbox.changes).toMatchObject([{ entity: 'expenses', action: 'add', input: { title: 'Wheel balancing: Michelin Primacy 4', tyre: { kind: 'WHEEL_BALANCING', setId: 's1' } } }])
   await ui.click(screen.getByRole('tab', { name: 'Tyres' }))
   const log = await screen.findByRole('region', { name: 'Tyre log' })
-  expect(await within(log).findByRole('button', { name: /^Wheel balancing, Michelin Primacy 4, .*, HUF\s?12,000/ })).toBeInTheDocument()
+  expect(await within(log).findByRole('button', { name: /, Wheel balancing ?, Michelin Primacy 4 ?, HUF\s?12,000/ })).toBeInTheDocument()
   expect(within(screen.getByRole('article', { name: 'Michelin Primacy 4' })).getAllByText('updated once synced').length).toBeGreaterThan(0) // what it cost: the server's to work out
 
 })
@@ -321,7 +321,7 @@ it("shows a waiting change's tyre details to fix, keeping its own ids, and switc
   const dialog = await screen.findByRole('dialog', { name: 'Edit the change' })
   const group = await within(dialog).findByRole('group', { name: 'Tyre details' })
   expect(within(group).getByRole('combobox', { name: 'What was done' })).toHaveTextContent('Puncture repaired')
-  expect(within(group).getByRole('button', { name: /^Tyre S3/ })).toHaveAttribute('aria-pressed', 'true')
+  expect(within(group).getByRole('button', { name: /^S3, / })).toHaveAttribute('aria-pressed', 'true')
   await ui.click(within(group).getByRole('combobox', { name: 'What was done' }))
   await ui.click(await screen.findByRole('option', { name: 'Valve replaced' }))
   await ui.click(within(dialog).getByRole('button', { name: 'Save the change' }))

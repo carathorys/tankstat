@@ -3373,7 +3373,6 @@
       "sharedWith": "közös ezekkel: {{tyres}}",
       "tyreSetHint": "A gumi sora a szettjénél marad.",
       "tyreAt": "{{label}} gumi, {{corner}}",
-      "tyreAtCorner": "A {{corner}} gumi",
       "tyresOf": "{{set}} · {{tyres}}",
       "ask": {
         "title": "Az összeg közös",
@@ -3447,7 +3446,10 @@
       },
       "trackedOn": "Gumiként követve · {{on}}/{{all}} az autón, {{date}} óta",
       "trackedStored": "Gumiként követve · tárolva",
-      "tyreName": "{{corner}}: {{label}} gumi, {{distance}}, {{age}}",
+      "tyreName": "{{corner}} gumi: {{label}}, {{distance}}, {{age}}",
+      "tyreNameOwn": "{{corner}} gumi: {{label}}, {{name}}, {{distance}}, {{age}}",
+      "labelAtCorner": "{{label}}, {{corner}} gumi",
+      "cornerTyre": "{{corner}} gumi",
       "onNoCorner": "az autón, a pozíció nincs rögzítve",
       "lastCorner": "legutóbb {{corner}}",
       "breakUp": {
@@ -3528,7 +3530,7 @@
       "toastOne": "Pótolva. A(z) {{tyres}} a Kivonva részben van.",
       "toastMany": "Pótolva. A(z) {{tyres}} a Kivonva részben vannak.",
       "retiredRow": "{{set}} · {{why}}, {{date}}",
-      "retiredName": "{{label}} gumi, {{set}}, kivonva: {{date}}, {{why}}"
+      "retiredName": "Kivont gumi: {{label}}, {{set}} · {{why}}, {{date}}"
     },
     "reminder": {
       "label": "Emlékeztess a felszerelésükre ettől",

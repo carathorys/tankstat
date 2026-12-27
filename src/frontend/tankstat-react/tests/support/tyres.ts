@@ -23,7 +23,7 @@ export type FakeTyreSet = {
 
 /** A single tyre (#289) with its times on the car, as the server answers them. */
 export type FakeTyre = {
-  id: string; label: string; distance: number; front?: number; rear?: number; isRetired?: boolean; retiredWhy?: string
+  id: string; label: string; name?: string; distance: number; front?: number; rear?: number; isRetired?: boolean; retiredWhy?: string
   /** What it cost (its even share of each expense) and its repairs, as the server works them out. */
   spent?: { currency: string; amount: number }[]; repairs?: number
   places: { id: string; installationId: string; from: string; until: string | null; corner: string | null; distance?: number }[]
@@ -111,7 +111,7 @@ export function fakeTyres(initial: FakeTyreSet[], entries: FakeTyreEntry[] = [],
         spent: (t.spent ?? []).map((x) => ({ __typename: 'TyreSpent', ...x })),
         repairs: t.repairs ?? 0,
         tyre: {
-          __typename: 'Tyre', id: t.id, setId: s.id, label: t.label, name: null, madeWeek: 5, madeYear: 2023, since: '2023-03-25', roughDistance: s.roughDistance,
+          __typename: 'Tyre', id: t.id, setId: s.id, label: t.label, name: t.name ?? null, madeWeek: 5, madeYear: 2023, since: '2023-03-25', roughDistance: s.roughDistance,
           retiredOn: t.isRetired ? '2026-10-01' : null, retiredWhy: t.isRetired ? (t.retiredWhy ?? 'SET_RETIRED') : null, replacedById: null, isRetired: t.isRetired ?? false, version: 1,
         },
         figures: { __typename: 'TyreFigures', distance: t.distance, approximate: true, measured: (t.front ?? 0) + (t.rear ?? 0), front: t.front ?? 0, rear: t.rear ?? 0, unknown: 0 },
@@ -184,3 +184,12 @@ export function fakeTyres(initial: FakeTyreSet[], entries: FakeTyreEntry[] = [],
   return { state, handlers, answer }
 }
 
+/**
+ * A row of the tyre log by what it shows (#346: a row is named by its text): the day, what was done, the set with its tyres ("Michelin
+ * Primacy 4 · S3, S4"), each part held apart by a hidden comma, which a browser and jsdom may or may not put a space before. Any day
+ * without one; the amount, the reading and the note after them are the test's to check.
+ */
+export function tyreLogRow(kind: string, set?: string | null, day?: string) {
+  const text = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`^${day ? text(day) : '[^,]+, \\d{4}'} ?, ${text(kind)}${set ? ` ?, ${text(set)}` : ''}(?= ?,|$)`)
+}
