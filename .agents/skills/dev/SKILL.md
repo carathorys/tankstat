@@ -12,7 +12,7 @@ The argument is an issue number; what follows may name the branch to start from 
 
 ### Questions and decisions
 
-When a question comes up that the handoff, the code, CLAUDE.md and the rules do not answer, ask the advisor first, then the user, instead of choosing yourself. Examples: the plan does not fit the code any more; an acceptance criterion can be read two ways; the triage did not settle a behaviour, a wording or a default; the scope would grow; the user would notice a trade-off. The decision is the user's, not yours and not the advisor's. One that the handoff records as the user's is not reopened.
+When a question comes up that the handoff, the code, AGENTS.md and the rules do not answer, ask the advisor first, then the user, instead of choosing yourself. Examples: the plan does not fit the code any more; an acceptance criterion can be read two ways; the triage did not settle a behaviour, a wording or a default; the scope would grow; the user would notice a trade-off. The decision is the user's, not yours and not the advisor's. One that the handoff records as the user's is not reopened.
 
 Ask so that the question stands on its own, since the user may see only the dialog: what you found (file:line, commits, the issue's words, a reproduction or test output), every option with what it leads to (behaviour, size, risks), the advisor's view, and your recommendation first, marked *(Recommended)*. The user can always take a path of their own; say so when the options are not exhaustive.
 
@@ -72,7 +72,7 @@ When the plan no longer fits, say so before coding and adjust it, and record the
 
 1. The working tree must be clean: `git status -sb` (otherwise see *Ground rules*).
 2. The base is the branch settled in step 1, fresh from the remote: `git fetch origin <base>`. The PR targets it. When it is another open PR's branch, the last two points of [references/stacked-prs.md](references/stacked-prs.md) hold for yours too.
-3. `git switch --no-track -c fix/<kebab> origin/<base>`, or `feature/<kebab>` for a feature, unless CLAUDE.md or the user names branches differently. Without `--no-track` the branch would follow `origin/<base>`, and a plain `git push` would be refused. Tell the user the base and the commit it starts from.
+3. `git switch --no-track -c fix/<kebab> origin/<base>`, or `feature/<kebab>` for a feature, unless AGENTS.md or the user names branches differently. Without `--no-track` the branch would follow `origin/<base>`, and a plain `git push` would be refused. Tell the user the base and the commit it starts from.
 4. `mise run install` when the lockfiles changed since the last install.
 
 Every piece of work gets such a branch; nothing is done on `main` itself.
@@ -81,9 +81,9 @@ One issue gets one branch and one PR. Split the work only when it has clearly se
 
 ## 4. Implement
 
-Follow the plan and the repository's conventions (CLAUDE.md and the area's `.claude/rules/` file: layering, i18n, accessibility, the docs that a behaviour change updates). The acceptance criteria are the definition of done, and the tests the plan lists are part of the work.
+Follow the plan and the repository's conventions (AGENTS.md and the area's `.agents/rules/` file: layering, i18n, accessibility, the docs that a behaviour change updates). The acceptance criteria are the definition of done, and the tests the plan lists are part of the work.
 
-A new or changed user flow always gets its Playwright test in `src/frontend/tankstat-react/e2e` (`.claude/rules/e2e.md`), also when the plan forgot it. Run that file before the commit that adds or changes it: `mise run test:e2e -- <file>`, with `-g` for one test.
+A new or changed user flow always gets its Playwright test in `src/frontend/tankstat-react/e2e` (`.agents/rules/e2e.md`), also when the plan forgot it. Run that file before the commit that adds or changes it: `mise run test:e2e -- <file>`, with `-g` for one test.
 
 ## 5. Test what the change affects
 
@@ -99,7 +99,7 @@ Run only the tests the change affects, while working and before a commit or push
 | `en.json` or `hu.json` | also the i18n key test (`tests/app/i18n/I18n.unit.test.ts`) |
 | A Playwright test | that file |
 | The system prompt, the contracts or the JSON schema in `docs/photo-reading.md` | `OpenAiCompatiblePromptTests`, which pins them to the code |
-| Any other Markdown (docs, CHANGELOG, CLAUDE.md, rules, skills) | nothing: no tests, no typecheck, no lint |
+| Any other Markdown (docs, CHANGELOG, AGENTS.md, rules, skills) | nothing: no tests, no typecheck, no lint |
 
 Red means fix first: a test you saw fail is not committed or pushed. Report the results as they are, and say in the PR what was run and that the rest is left to CI.
 
@@ -111,7 +111,7 @@ Each logical step that is done, with its affected tests green, gets its commit a
 
 Raise it with the first push, as a draft with the `WIP` label: `gh pr create --draft --label WIP` (an existing one goes back with `gh pr ready <pr> --undo` and `gh pr edit <pr> --add-label WIP`). Keep pushing to it, and keep its description current.
 
-The description is short (*Simple records*): what changed and why, the tests run (with figures) and that the full suite is left to CI, the user's answers to questions, where it departs from the plan, what is left out and why, `Closes #N`. The diff shows how it works. Attribution lines as CLAUDE.md says (no session link in a PR description).
+The description is short (*Simple records*): what changed and why, the tests run (with figures) and that the full suite is left to CI, the user's answers to questions, where it departs from the plan, what is left out and why, `Closes #N`. The diff shows how it works. Attribution lines as AGENTS.md says (no session link in a PR description).
 
 ## 8. Finish
 
@@ -130,10 +130,10 @@ The checkout stays on that branch: the user may want to look, and it may still g
 
 ## Tools in any agent
 
-This skill works in any coding agent that reads `SKILL.md` files (Claude Code from `.claude/skills/`, others from `.agents/skills/`, the same files). Where it names a capability, use your agent's equivalent:
+This skill works in any coding agent that reads `SKILL.md` files from `.agents/skills/` (Claude Code does through links in `.claude/skills/`). Where it names a capability, use your agent's equivalent:
 
 - **The advisor:** a second opinion from a stronger reviewer that sees the whole session (Claude Code: the `advisor` tool; elsewhere a reviewer model or subagent, given the task, what you found and the question).
 - **Asking the user:** Claude Code's `AskUserQuestion`; elsewhere a message with numbered options, then wait for the answer.
 - **A mockup or diagram page:** in Claude Code an artifact, after reading the design and diagram guidance your session offers with it; elsewhere an HTML file in a scratch folder outside the repository, its path given to the user.
 - **Code lookups:** the LSP where your agent has one (Claude Code: the `LSP` tool, loaded through `ToolSearch` when it is deferred), grep otherwise.
-- **The project's rules** hold in every agent: CLAUDE.md from *Toolchain and commands* on, the `.claude/rules/` file of each area, and the attribution lines CLAUDE.md names (your own tool's line in place of "Generated with Claude Code").
+- **The project's rules** hold in every agent: AGENTS.md, the `.agents/rules/` file of each area, and the attribution lines AGENTS.md names (your own tool's line in place of "Generated with Claude Code").

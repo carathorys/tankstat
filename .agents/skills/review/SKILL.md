@@ -81,7 +81,7 @@ Claim it as soon as the gate passes, before reading the PR, so that no other age
 
 - **The PR:** `gh pr view N --json title,body,comments,reviews,commits,closingIssuesReferences` (outside a terminal, `--comments` prints the comments without the description). Note the head commit (`headRefOid`): the review is of that commit.
 - **Its state:** `gh pr checks N`, and `gh pr view N --json baseRefName,mergeable,mergeStateStatus`. Read the log of a red check, and find out whether the PR causes it: one that is red on the base too is not the PR's.
-- **The rules:** CLAUDE.md and the `.claude/rules/` files of the areas the diff touches.
+- **The rules:** AGENTS.md and the `.agents/rules/` files of the areas the diff touches.
 - **The related issues,** always, not only the one the PR closes: they say what changed and why, and what was decided along the way. They are
   - the issues the PR closes;
   - every `#M` in its title, description, comments, reviews, commit messages and branch name;
@@ -121,7 +121,7 @@ The checkout stays on the PR's branch. The next task starts from a clean working
 
 Decide it when the review is done, and with `--fix` the fixes are pushed.
 
-**A required change** is a finding that must be fixed before the PR is merged: a confirmed bug (wrong behaviour, lost or leaked data, a crash, a security hole), an acceptance criterion of the issue that is not met, a test or a CI check that fails because of the PR, a conflict with the base, a test the rules demand that is missing (a new flow without its Playwright test), a hard rule of CLAUDE.md or `.claude/rules/` broken (i18n, accessibility, the layers, a migration for every provider). Not required: a simplification, naming and style, a finding that is not confirmed, a problem that was there before the PR, a follow-up. A finding that `--fix` fixed and pushed is no longer open. When you cannot tell whether one is required, that is a question (*Questions and decisions*).
+**A required change** is a finding that must be fixed before the PR is merged: a confirmed bug (wrong behaviour, lost or leaked data, a crash, a security hole), an acceptance criterion of the issue that is not met, a test or a CI check that fails because of the PR, a conflict with the base, a test the rules demand that is missing (a new flow without its Playwright test), a hard rule of AGENTS.md or `.agents/rules/` broken (i18n, accessibility, the layers, a migration for every provider). Not required: a simplification, naming and style, a finding that is not confirmed, a problem that was there before the PR, a follow-up. A finding that `--fix` fixed and pushed is no longer open. When you cannot tell whether one is required, that is a question (*Questions and decisions*).
 
 GitHub does not let an account approve its own PR or request changes on it, so compare the author (`author.login`) with the account `gh` uses (`gh api user --jq .login`):
 
@@ -155,10 +155,10 @@ In chat:
 
 ## Tools in any agent
 
-This skill works in any coding agent that reads `SKILL.md` files (Claude Code from `.claude/skills/`, others from `.agents/skills/`, the same files). Where it names a capability, use your agent's equivalent:
+This skill works in any coding agent that reads `SKILL.md` files from `.agents/skills/` (Claude Code does through links in `.claude/skills/`). Where it names a capability, use your agent's equivalent:
 
 - **The advisor:** a second opinion from a stronger reviewer that sees the whole session (Claude Code: the `advisor` tool; elsewhere a reviewer model or subagent, given the task, what you found and the question).
 - **Asking the user:** Claude Code's `AskUserQuestion`; elsewhere a message with numbered options, then wait for the answer.
 - **The code review:** Claude Code's built-in `code-review` skill. Elsewhere, review the diff yourself at the depth the level asks for (from a few high-confidence findings at `low` to every finding, some uncertain, at `max`), apply fixes only with `--fix`, and post inline comments only with `--comment`.
 - **Code lookups:** the LSP where your agent has one (Claude Code: the `LSP` tool, loaded through `ToolSearch` when it is deferred), grep otherwise.
-- **The project's rules** hold in every agent: CLAUDE.md from *Toolchain and commands* on, the `.claude/rules/` file of each area, and the attribution lines CLAUDE.md names (your own tool's line in place of "Generated with Claude Code").
+- **The project's rules** hold in every agent: AGENTS.md, the `.agents/rules/` file of each area, and the attribution lines AGENTS.md names (your own tool's line in place of "Generated with Claude Code").

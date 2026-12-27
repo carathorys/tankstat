@@ -1,11 +1,11 @@
 # Contributing
 
-Thank you for considering a contribution. This page says how to get started, what a change needs, and how work is tracked here. The toolchain, the layout and the test layers are described in [Development](docs/development.md); the conventions of the code are in [CLAUDE.md](CLAUDE.md) and [`.claude/rules/`](.claude/rules/), written for coding agents; [AGENTS.md](AGENTS.md) says which parts apply to a contribution, with an agent or without one.
+Thank you for considering a contribution. This page says how to get started, what a change needs, and how work is tracked here. The toolchain, the layout and the test layers are described in [Development](docs/development.md); the conventions of the code are in [AGENTS.md](AGENTS.md) and [`.agents/rules/`](.agents/rules/), written for coding agents; [*Whom you work for*](AGENTS.md#whom-you-work-for) says which parts apply to a contribution, with an agent or without one.
 
 ## Before you start
 
 - **A bug**: open an [issue](https://github.com/carathorys/tankstat/issues/new/choose) with the steps, what you expected, the version (shown in the footer), how the app runs (the Docker image or a published build), the database provider and the sign-in mode. Remove secrets and personal data from logs before pasting them.
-- **A feature or a change of behaviour**: open an issue or a [discussion](https://github.com/carathorys/tankstat/discussions) first, so the scope is agreed before the work. The app deliberately stays a fuel log (see *Scope* in [CLAUDE.md](CLAUDE.md#scope)): not every idea fits, and it is better to hear that before a pull request.
+- **A feature or a change of behaviour**: open an issue or a [discussion](https://github.com/carathorys/tankstat/discussions) first, so the scope is agreed before the work. The app deliberately stays a fuel log (see *Scope* in [AGENTS.md](AGENTS.md#scope)): not every idea fits, and it is better to hear that before a pull request.
 - **A question**: [Discussions](https://github.com/carathorys/tankstat/discussions), under Q&A.
 - **A security problem**: not an issue, see [SECURITY.md](SECURITY.md).
 
@@ -46,7 +46,7 @@ See [Development](docs/development.md) for the layout, running single tests, mig
 
 ## How work is tracked here
 
-The maintainer runs part of the issue work through coding agents (Claude Code sessions, with the skills in [`.claude/skills/`](.claude/skills/)). Their labels are visible in the tracker and mean:
+The maintainer runs part of the issue work through coding agents (Claude Code sessions, with the skills in [`.agents/skills/`](.agents/skills/)). Their labels are visible in the tracker and mean:
 
 | Label | Meaning |
 | --- | --- |

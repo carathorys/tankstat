@@ -1156,7 +1156,7 @@ it('blocks a chart without a title', async () => {
 
 // ---- accessibility ----------------------------------------------------------------------------------------------
 
-// The dashboard's axe scans, a few per test (CLAUDE.md): a scan of the whole page takes seconds with coverage on, so each test gets the
+// The dashboard's axe scans, a few per test (AGENTS.md): a scan of the whole page takes seconds with coverage on, so each test gets the
 // 30 s the accessibility files give theirs, and a slow runner names the element rather than a timeout.
 // ---- a ready-made chart customized from its tile (#247) --------------------------------------------------------------------
 

@@ -14,7 +14,7 @@ The argument is an issue number, or `next`: the oldest open issue with neither `
 
 ### Questions and decisions
 
-A decision point is any place where the fix could go more than one reasonable way and the code, CLAUDE.md, the rules and the issue do not settle it. Examples: what the app should do (a behaviour, a wording, a default), which reading of a vague issue is meant, what is in scope and what becomes an issue of its own, a trade-off the user would notice (a migration, a setting, a breaking change). Ask the advisor first, then the user: the decision is the user's, not yours and not the advisor's. Technical choices that the code's conventions already make (where a helper lives, which test layer) are no decision points; follow the conventions and say so in the plan.
+A decision point is any place where the fix could go more than one reasonable way and the code, AGENTS.md, the rules and the issue do not settle it. Examples: what the app should do (a behaviour, a wording, a default), which reading of a vague issue is meant, what is in scope and what becomes an issue of its own, a trade-off the user would notice (a migration, a setting, a breaking change). Ask the advisor first, then the user: the decision is the user's, not yours and not the advisor's. Technical choices that the code's conventions already make (where a helper lives, which test layer) are no decision points; follow the conventions and say so in the plan.
 
 Ask so that the question stands on its own, since the user may see only the dialog: what you found (file:line, commits, the issue's words, a reproduction or test output), every option with what it leads to (behaviour, size, risks), the advisor's view, and your recommendation first, marked *(Recommended)*. The user can always take a path of their own; say so when the options are not exhaustive.
 
@@ -75,7 +75,7 @@ When another open issue describes the same problem, go on with the one that has 
 
 ## 3. Find the code
 
-Find where the behaviour lives. What counts is the base branch as it is on the remote now, and the checkout is often on another one: `git fetch origin <base>`, then `git diff HEAD origin/<base> -- <files>` shows whether the files you read differ there. Check CLAUDE.md and the `.claude/rules/` file of each area for its rules and conventions.
+Find where the behaviour lives. What counts is the base branch as it is on the remote now, and the checkout is often on another one: `git fetch origin <base>`, then `git diff HEAD origin/<base> -- <files>` shows whether the files you read differ there. Check AGENTS.md and the `.agents/rules/` file of each area for its rules and conventions.
 
 ## 4. Reproduce it
 
@@ -116,10 +116,10 @@ In chat, briefly: the base branch, the cause, the decisions the user took, the p
 
 ## Tools in any agent
 
-This skill works in any coding agent that reads `SKILL.md` files (Claude Code from `.claude/skills/`, others from `.agents/skills/`, the same files). Where it names a capability, use your agent's equivalent:
+This skill works in any coding agent that reads `SKILL.md` files from `.agents/skills/` (Claude Code does through links in `.claude/skills/`). Where it names a capability, use your agent's equivalent:
 
 - **The advisor:** a second opinion from a stronger reviewer that sees the whole session (Claude Code: the `advisor` tool; elsewhere a reviewer model or subagent, given the task, what you found and the question).
 - **Asking the user:** Claude Code's `AskUserQuestion`; elsewhere a message with numbered options, then wait for the answer.
 - **A mockup or diagram page:** in Claude Code an artifact, after reading the design and diagram guidance your session offers with it; elsewhere an HTML file in a scratch folder outside the repository, its path given to the user.
 - **Code lookups:** the LSP where your agent has one (Claude Code: the `LSP` tool, loaded through `ToolSearch` when it is deferred), grep otherwise.
-- **The project's rules** hold in every agent: CLAUDE.md from *Toolchain and commands* on, the `.claude/rules/` file of each area, and the attribution lines CLAUDE.md names (your own tool's line in place of "Generated with Claude Code").
+- **The project's rules** hold in every agent: AGENTS.md, the `.agents/rules/` file of each area, and the attribution lines AGENTS.md names (your own tool's line in place of "Generated with Claude Code").
