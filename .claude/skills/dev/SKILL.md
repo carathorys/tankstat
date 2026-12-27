@@ -39,7 +39,7 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 `gh issue view N --json number,title,state,labels`.
 
 - **Not `triaged`, or closed:** stop at once. Tell the user, offer `/triage N` when it has not been triaged, and do nothing else.
-- **`in progress`:** someone is implementing it, or was and stopped. A plain `/dev N` does not start it: tell the user it is in progress, with what you find of the ongoing work (an open PR that names it, `gh pr list --search "N"`; a branch with a fitting name, `git branch -a`; the latest comments, `gh issue view N --comments`), and stop. Only when the user asks for it specifically do you go on, and their words decide how:
+- **`in progress`:** another agent is on the issue, or was and stopped. Tell the user what you find of its work and how old it is (an open PR that names it, `gh pr list --search "N"`; a branch with a fitting name, `git branch -a`; the latest comments, `gh issue view N --comments`), and ask whether to pick it up, restart it or leave it. When the user's words already say which, go on without asking:
   - **Pick it up** ("continue #80"): check out its branch, fresh from the remote, read its PR, its commits and the comments on the issue, and carry on from there. It needs no new branch and no new claim; the working tree must be clean all the same.
   - **Restart it** ("restart #80"): a new branch off the fresh base (step 3). Say on the issue that the work restarted, and why. The old branch and PR stay as they are; close the old PR only when the user says so.
   - **Not clear which of the two** ("take over #80" while a branch with commits exists): ask before you touch anything.

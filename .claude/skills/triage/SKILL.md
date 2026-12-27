@@ -41,11 +41,17 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 - **An app you start by hand** gets data of its own in a scratch folder: database, uploads, photos, backups, exports, keys and settings file (`scripts/test-e2e.sh` shows the variables). Without them, also with `mise run dev:api`, it opens the developer's own database and migrates it.
 - **Facts over guesses.** A claim without a file:line reference or a reproduction is marked as such.
 
-## 1. Claim the issue
+## 1. The gate, then the claim
 
-`triaging` means that another agent is on the issue right now. `next` never picks such an issue; one the user names (`/triage 80`) is taken all the same.
+`gh issue view N --json number,title,state,labels`.
 
-Claim it as soon as it is picked, before any analysis, so that no other agent starts on it meanwhile: `gh issue edit N --add-label triaging`. The label stays on while a question waits, and comes off when `triaged` goes on (step 8). If you give the triage up, take it off and say so on the issue.
+- **Closed:** stop at once. Tell the user, and do nothing else.
+- **`triaging`:** another agent is on the issue, or was and stopped. Tell the user what you find of its work and how old it is (the latest comments, `gh issue view N --comments`), and ask whether to take it over or leave it.
+- **`triaged`,** with or without `in progress`: it has a handoff already, and `dev` may be building from it. Tell the user, and ask whether to check the handoff against the latest `main`, to triage the issue again, or to leave it. A check ends with a short comment (what moved, what still holds) and leaves the labels alone; a new triage takes `triaged` off with the claim.
+
+When the user's words already say which ("take over #80", "has #80 drifted since its triage?"), go on without asking.
+
+Claim it as soon as the gate passes, before any analysis, so that no other agent starts on it meanwhile: `gh issue edit N --add-label triaging`. The label stays on while a question waits, and comes off when `triaged` goes on (step 8). If you give the triage up, take it off and say so on the issue.
 
 ## 2. Read everything
 
