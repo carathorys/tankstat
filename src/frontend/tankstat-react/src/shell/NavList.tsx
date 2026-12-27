@@ -58,16 +58,21 @@ export function NavList({ mode, user, onNavigate }: { mode: AuthMode; user: Sess
         </Box>
       )}
       {user && link('/account', t('nav.account'), <Settings size={18} aria-hidden />)}
-      {user?.isAdmin && (
-        // The administrators' pages under a heading of their own: a label, not a page, so every entry says what it holds.
+      {(user?.isAdmin || mode === 'NONE') && (
+        // The administrators' pages under a heading of their own: a label, not a page, so every entry says what it holds. With sign-in off
+        // it holds the Backups page alone (#349).
         <Stack role="group" aria-labelledby={adminHeading} sx={{ gap: 0.5, mt: 1.5 }}>
           <Typography id={adminHeading} variant="caption" sx={{ px: 1.5, color: 'text.secondary', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.06em' }}>
             {t('nav.admin')}
           </Typography>
-          {link('/admin', t('nav.adminOverview'), <ShieldCheck size={18} aria-hidden />)}
-          {link('/admin/people', t('nav.people'), <Users size={18} aria-hidden />)}
-          {link('/admin/vehicles', t('nav.vehicles'), <Car size={18} aria-hidden />)}
-          {link('/admin/settings', t('nav.serverSettings'), <SlidersHorizontal size={18} aria-hidden />)}
+          {user?.isAdmin && (
+            <>
+              {link('/admin', t('nav.adminOverview'), <ShieldCheck size={18} aria-hidden />)}
+              {link('/admin/people', t('nav.people'), <Users size={18} aria-hidden />)}
+              {link('/admin/vehicles', t('nav.vehicles'), <Car size={18} aria-hidden />)}
+              {link('/admin/settings', t('nav.serverSettings'), <SlidersHorizontal size={18} aria-hidden />)}
+            </>
+          )}
           {link('/admin/backups', t('nav.backups'), <DatabaseBackup size={18} aria-hidden />)}
         </Stack>
       )}
