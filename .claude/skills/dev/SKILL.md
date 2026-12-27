@@ -22,7 +22,7 @@ Commit and push what is done and green before you ask, so that nothing is lost w
 
 ### The advisor
 
-Ask it before every decision, and regularly besides: how to read the plan or where it no longer fits, the base and the branch, each design or implementation choice and each change of approach, when a test fails in a way you did not expect or you are stuck, and before you declare the work done. Make the work durable first (files written, a commit when one is due).
+Ask it once you have read the handoff and the code, before you build; before a question goes to the user; when a test fails in a way you did not expect, you are stuck or want to change the approach; and before you declare the work done. Each call sends it the whole session, so what the plan, the code or the rules already settle needs none. Make the work durable first (files written, a commit when one is due).
 
 Weigh its advice. When it contradicts what you found (in the code, a test, an issue), say so in a further call instead of switching silently. Without an advisor, or when it fails, tell the user once and go on with your own judgement; what is the user's to decide still goes to the user.
 

@@ -28,7 +28,7 @@ Until then the triage is not finished: the issue keeps `triaging` and gets neith
 
 ### The advisor
 
-Ask it regularly, not only once: after restating the problem, before choosing how to reproduce it, when a reproduction does something you did not expect or you are stuck, before settling on the cause, before the plan, and before posting the handoff.
+Ask it once you have the facts and the cause, before the plan; before a question goes to the user; when a reproduction does something you did not expect or you are stuck; and before you post the handoff. Each call sends it the whole session, so what the code, the rules or the issue already settle needs none.
 
 Weigh its advice. When it contradicts what you found (in the code, a test, an issue), say so in a further call instead of switching silently. Without an advisor, or when it fails, tell the user once and go on with your own judgement; what is the user's to decide still goes to the user.
 

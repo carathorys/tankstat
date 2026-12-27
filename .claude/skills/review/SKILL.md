@@ -29,7 +29,7 @@ The user gets every finding and a verdict, here in the session. The PR itself ge
 
 ### Questions and decisions
 
-Whenever a question comes up, ask the advisor first, before you ask the user or decide on your own. That covers every point where a step says to ask (`--fix` on a fork, an issue that does not fit, a branch that cannot be fast-forwarded, an argument you do not know), and the questions of the review itself: whether a finding is real, how severe it is, whether it goes against what an issue agreed, and with `--fix` whether to fix it or leave it.
+When a question comes up that the code, the tests, the rules and the issues leave open, ask the advisor first, before you ask the user or decide on your own. That covers every point where a step says to ask (`--fix` on a fork, an issue that does not fit, a branch that cannot be fast-forwarded, an argument you do not know), and the questions of the review itself: whether a finding is real, how severe it is, whether it goes against what an issue agreed, and with `--fix` whether to fix it or leave it.
 
 - **A clear answer** settles it here, unlike in `triage` and `dev`: follow it, and name it in the report.
 - **No clear answer** (it weighs both ways, says the choice is the user's, or still conflicts with your evidence after a further call): ask the user.
@@ -39,7 +39,7 @@ Ask so that the question stands on its own, since the user may see only the dial
 
 ### The advisor
 
-Ask it on every question, as above. Make the work durable first (files written, a commit when one is due).
+Ask it on such a question, as above. Each call sends it the whole session, so what is settled already needs none. Make the work durable first (files written, a commit when one is due).
 
 Weigh its advice. When it contradicts what you found (in the code, a test, an issue), say so in a further call instead of switching silently. Without an advisor, or when it fails, tell the user once and go on with your own judgement; what is the user's to decide still goes to the user.
 
