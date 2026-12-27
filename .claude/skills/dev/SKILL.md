@@ -106,7 +106,7 @@ The work is finished when the plan is done, the acceptance criteria are met, tes
 1. **No merge conflicts.** Fetch the PR's base (`git fetch origin <base>`; for a stacked PR the branch below it). `git merge-tree --write-tree --name-only HEAD origin/<base>` lists the files that conflict, and `gh pr view <pr> --json mergeable,mergeStateStatus` should say `MERGEABLE` (`UNKNOWN` right after a push: ask again). Solve conflicts by merging the base into the branch (`git merge origin/<base>`): read what it changed (`git log HEAD..origin/<base>`), keep both sides' intent (a decision between them is the user's), run the tests the conflicting files affect (step 5), commit the merge and push.
 2. **Ready.** `gh pr edit <pr> --remove-label WIP`, `gh pr ready <pr>`, and the description up to date. Do not wait for CI.
 3. **Release the claim.** `gh issue edit N --remove-label "in progress"`, and a comment on the issue with the PR's link. A review fix later on needs no new claim.
-4. **CI.** When its result arrives while the session lasts (`gh pr checks <pr>`) and a check is red, fix it on the branch like any other step.
+4. **CI.** Watch it while the session lasts (`gh pr checks <pr> --watch` in the background). A check that is red because of the PR is fixed on the branch like any other step. One that is red on the base too is not this PR's: tell the user.
 
 ## 9. Report
 

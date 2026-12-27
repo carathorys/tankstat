@@ -68,6 +68,7 @@ Claim it as soon as the gate passes, before reading the PR, so that no other age
 ## 2. Read the context
 
 - **The PR:** `gh pr view N --json title,body,comments,reviews,commits,closingIssuesReferences` (outside a terminal, `--comments` prints the comments without the description). Note the head commit (`headRefOid`): the review is of that commit.
+- **Its state:** `gh pr checks N`, and `gh pr view N --json baseRefName,mergeable,mergeStateStatus`. Read the log of a red check, and find out whether the PR causes it: one that is red on the base too is not the PR's.
 - **The rules:** CLAUDE.md and the `.claude/rules/` files of the areas the diff touches.
 - **The related issues,** always, not only the one the PR closes: they say what changed and why, and what was decided along the way. They are
   - the issues the PR closes;
@@ -84,7 +85,7 @@ Read each with its comments: `gh issue view M --json title,state,body,comments`,
 
 ## 3. Review
 
-With `--fix`, check out the PR's branch first (step 4, 1 to 3), so that the fixes land there and nowhere else.
+With `--fix`, check out the PR's branch first (step 4, 1 to 4), so that the fixes land there and nowhere else.
 
 Run `code-review` with `<level> --max-findings <n> --fix --comment N`, in this order, each part only as the user gave it; `--comment` only when they typed it. It works in the background: wait for its findings, and leave the checkout alone meanwhile (no switch, install, build or commit).
 
@@ -95,10 +96,12 @@ Without `--fix`, never change the PR's code: no commits, no pushes. Applying the
 1. The working tree must be clean: `git status -sb` (otherwise see *Ground rules*).
 2. `git fetch origin <headRefName>`, and check that `origin/<headRefName>` is the head you noted. If it moved, the review is of the new head: say so, and note that one.
 3. `git switch <headRefName>`, then `git merge --ff-only origin/<headRefName>`. When the local branch has commits the remote lacks, or cannot be fast-forwarded, stop and ask the user. `mise run install` when the lockfiles changed since the last install.
-4. `code-review` (step 3) fixes its findings in the working tree, but skips one whose fix would change intended behaviour or reach well outside the diff. Whether you fix such a finding or leave it, with the reason, is a question of the review (*Questions and decisions*). What is left counts in the verdict.
-5. Run only the tests the fixes affect: the changed test files and those that cover the code touched, plus typecheck and lint for TypeScript and a build for C#; nothing when only Markdown changed, except what `OpenAiCompatiblePromptTests` pins in `docs/photo-reading.md`. CI runs the full check on the push. Red means fix it or take the change back: failing tests are not committed.
-6. Logical commits in the repository's style with its trailers. Stage files by name and look at what is staged; no `git add -A`.
-7. `git push origin HEAD:<headRefName>`. A rejected push means that someone pushed meanwhile: stop (see *Ground rules*).
+4. When the PR conflicts with its base, solve that before the review, so that the review sees the code as it will be merged: `git fetch origin <baseRefName>`, `git merge origin/<baseRefName>`, both sides' intent kept (a decision between them is the user's), the tests the conflicting files affect, then commit the merge and push. A branch that is only behind stays as it is.
+5. `code-review` (step 3) fixes its findings in the working tree, but skips one whose fix would change intended behaviour or reach well outside the diff. Whether you fix such a finding or leave it, with the reason, is a question of the review (*Questions and decisions*). What is left counts in the verdict. A check that is red because of the PR is fixed like a finding, also when `code-review` does not name it.
+6. Run only the tests the fixes affect: the changed test files and those that cover the code touched, plus typecheck and lint for TypeScript and a build for C#; nothing when only Markdown changed, except what `OpenAiCompatiblePromptTests` pins in `docs/photo-reading.md`. CI runs the full check on the push. Red means fix it or take the change back: failing tests are not committed.
+7. Logical commits in the repository's style with its trailers. Stage files by name and look at what is staged; no `git add -A`.
+8. `git push origin HEAD:<headRefName>`. A rejected push means that someone pushed meanwhile: stop (see *Ground rules*).
+9. The push starts CI again. Give the verdict without waiting for it, and watch it while the session lasts (`gh pr checks N --watch` in the background). When a check goes red because of the PR, fix it or take the verdict back, and tell the user either way.
 
 The checkout stays on the PR's branch. The next task starts from a clean working tree.
 
@@ -106,7 +109,7 @@ The checkout stays on the PR's branch. The next task starts from a clean working
 
 Decide it when the review is done, and with `--fix` the fixes are pushed.
 
-**A required change** is a finding that must be fixed before the PR is merged: a confirmed bug (wrong behaviour, lost or leaked data, a crash, a security hole), an acceptance criterion of the issue that is not met, a test that fails, a test the rules demand that is missing (a new flow without its Playwright test), a hard rule of CLAUDE.md or `.claude/rules/` broken (i18n, accessibility, the layers, a migration for every provider). Not required: a simplification, naming and style, a finding that is not confirmed, a problem that was there before the PR, a follow-up. A finding that `--fix` fixed and pushed is no longer open. When you cannot tell whether one is required, that is a question (*Questions and decisions*).
+**A required change** is a finding that must be fixed before the PR is merged: a confirmed bug (wrong behaviour, lost or leaked data, a crash, a security hole), an acceptance criterion of the issue that is not met, a test or a CI check that fails because of the PR, a conflict with the base, a test the rules demand that is missing (a new flow without its Playwright test), a hard rule of CLAUDE.md or `.claude/rules/` broken (i18n, accessibility, the layers, a migration for every provider). Not required: a simplification, naming and style, a finding that is not confirmed, a problem that was there before the PR, a follow-up. A finding that `--fix` fixed and pushed is no longer open. When you cannot tell whether one is required, that is a question (*Questions and decisions*).
 
 GitHub does not let an account approve its own PR or request changes on it, so compare the author (`author.login`) with the account `gh` uses (`gh api user --jq .login`):
 
@@ -134,6 +137,7 @@ In chat:
 - every finding (file:line, what goes wrong and when, its severity), or that there are none, and what you checked by hand;
 - what you asked the advisor and what it answered, where that settled something;
 - the verdict, with the required findings named, and how it was given: an approval or a request for changes, a label on the account's own PR, or nothing on the PR;
+- how CI and the merge stand: green, still running, or red and why;
 - what was posted on the PR (inline comments, the summary comment's link, or nothing), and the labels it now carries;
 - without `--fix`, that no code was changed; with it, what was fixed and pushed (commits), what was left and why, the tests run with their results and that the full check is CI's, and the branch the checkout is on.
 
