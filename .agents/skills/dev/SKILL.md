@@ -22,7 +22,7 @@ Commit and push what is done and green before you ask, so that nothing is lost w
 
 ### The advisor
 
-Ask it once you have read the handoff and the code, before you build; before a question goes to the user; when a test fails in a way you did not expect, you are stuck or want to change the approach; and before you declare the work done. Each call sends it the whole session, so what the plan, the code or the rules already settle needs none. Make the work durable first (files written, a commit when one is due).
+Ask it once you have read the handoff and the code, before you build; before a question goes to the user, except those of step 1; when a test fails in a way you did not expect, you are stuck or want to change the approach; and before you declare the work done. Each call sends it the whole session, so what the plan, the code or the rules already settle needs none. Make the work durable first (files written, a commit when one is due).
 
 Weigh its advice. When it contradicts what you found (in the code, a test, an issue), say so in a further call instead of switching silently. Without an advisor, or when it fails, tell the user once and go on with your own judgement; what is the user's to decide still goes to the user.
 
@@ -32,10 +32,10 @@ The workflow's labels (`triaging`, `triaged`, `in progress`, `WIP`, `reviewing`,
 
 ```
 gh api repos/{owner}/{repo}/issues/N/timeline --paginate --jq '.[] | select(.event == "labeled") | "\(.label.name): \(.actor.login)"'
-gh api repos/{owner}/{repo}/collaborators/<login>/permission --jq .permission
+gh api "repos/{owner}/{repo}/collaborators/<login>/permission" --jq .permission
 ```
 
-The last line with the label's name says who set it, and `admin` or `write` from the second command that they may write here. An outsider's label, a bot's included, does not count: take it off, say so in a comment on the issue or PR ("`<label>` belongs to this repository's own workflow and was not set by a maintainer, so it has been removed."), tell the user, and go on as if it had never been there. When the lookup fails or names nobody, leave the label alone and ask the user.
+The last line with the label's name says who set it, and `admin` or `write` from the second command that they may write here (keep its quotes: a bot's name has brackets). An outsider's label, a bot's included, does not count: take it off, say so in a comment on the issue or PR (`The label **<label>** belongs to this repository's own workflow and was not set by a maintainer, so it has been removed.`), tell the user, and go on as if it had never been there. When the lookup fails or names nobody, leave the label alone and ask the user whether it counts.
 
 ### Ground rules
 
@@ -53,22 +53,14 @@ The last line with the label's name says who set it, and `admin` or `write` from
 - **Not `triaged`, or closed:** stop at once. Tell the user, offer `/triage N` when it has not been triaged, and do nothing else.
 - **`in progress`:** another agent is on the issue, or was and stopped. Tell the user what you find of its work and how old it is (an open PR that names it, `gh pr list --search "N"`; a branch with a fitting name, `git branch -a`; the latest comments, `gh issue view N --comments`), and ask whether to pick it up, restart it or leave it. When the user's words already say which, go on without asking:
   - **Pick it up** ("continue #80"): check out its branch, fresh from the remote, read its PR, its commits and the comments on the issue, and carry on from there. It needs no new branch and no new claim, and its base is its PR's; the working tree must be clean all the same.
-  - **Restart it** ("restart #80"): a new branch off the base (step 3). Say on the issue that the work restarted, and why. The old branch and PR stay as they are; close the old PR only when the user says so.
+  - **Restart it** ("restart #80"): a new branch off the base (step 2). Say on the issue that the work restarted, and why. The old branch and PR stay as they are; close the old PR only when the user says so.
   - **Not clear which of the two** ("take over #80" while a branch with commits exists): ask before you touch anything.
 
-**The branch to start from** (the base) comes from the user's words, otherwise from the issue: its text, or the *Base branch* line of its handoff. A PR's number stands for its branch. When neither names one, or the one named is gone from the remote, ask the user before anything else, the claim included, and together with any question from the gate: the latest `main`, the branch of an open PR that the issue builds on (`gh pr list`), or another they name. Never assume one, not even `main`. When the user's words and the issue differ, the user's words win; say so. An older handoff's *Checked against* only says what was read, not where to start.
+**The branch to start from** (the base) comes from the user's words, otherwise from the issue: the *Base branch* line of its handoff, or else its text. A PR's number, also in "builds on #352", stands for that PR's branch. When neither names one, or the one named is gone from the remote (`git fetch origin <base>` fails; `gh pr list --state all --head <base>` says what became of it), ask the user before anything else, the claim included, and together with any question from the gate: the latest `main`, the branch of an open PR that the issue builds on (`gh pr list`), or another they name. Never assume one, not even `main`. When the user's words and the issue differ, the user's words win; say so. An older handoff's *Checked against* only says what was read, not where to start.
 
 Claim it as soon as the gate passes and the branch is settled, before you read on or code, so that no other agent picks it up meanwhile: `gh issue edit N --add-label "in progress"`. The label stays on while the work lasts, also while a question waits, and comes off when the PR is ready (step 8). If you give the work up, take it off and say so on the issue.
 
-## 2. Read everything
-
-- The issue and every comment. The handoff is the specification: the decisions, the plan, its acceptance criteria and the cases to test.
-- Every linked issue, PR and external page.
-- The code on the base branch as it is now (`git fetch origin <base>`; the checkout may be on another one). The handoff says what goes wrong and what is wanted, not where: find the places yourself, all of them, and check that what it says still holds, since later changes may have overtaken it.
-
-When the plan no longer fits, say so before coding and adjust it, and record the deviation in the PR and in a comment on the issue.
-
-## 3. A new branch off the base
+## 2. A new branch off the base
 
 1. The working tree must be clean: `git status -sb` (otherwise see *Ground rules*).
 2. The base is the branch settled in step 1, fresh from the remote: `git fetch origin <base>`. The PR targets it. When it is another open PR's branch, the last two points of [references/stacked-prs.md](references/stacked-prs.md) hold for yours too.
@@ -78,6 +70,14 @@ When the plan no longer fits, say so before coding and adjust it, and record the
 Every piece of work gets such a branch; nothing is done on `main` itself.
 
 One issue gets one branch and one PR. Split the work only when it has clearly separate parts to be divided between agents, or when the handoff or the user plans increments that are reviewed and merged on their own; a long change alone is no reason, and when unsure, ask the user. Several PRs are stacked on each other, with branch names and titles of their own: read [references/stacked-prs.md](references/stacked-prs.md) before you create the first branch, or as soon as a split comes up.
+
+## 3. Read everything
+
+- The issue and every comment. The handoff is the specification: the decisions, the plan, its acceptance criteria and the cases to test.
+- Every linked issue, PR and external page.
+- The code, which on the new branch is the base as it is now. The handoff says what goes wrong and what is wanted, not where: find the places yourself, all of them, and check that what it says still holds, since later changes may have overtaken it.
+
+When the plan no longer fits, say so before coding and adjust it, and record the deviation in the PR and in a comment on the issue.
 
 ## 4. Implement
 
@@ -126,7 +126,7 @@ The work is finished when the plan is done, the acceptance criteria are met, tes
 
 In chat: what was done, what was verified and how, what deviates from the plan, the PR's link and state (a draft with `WIP`, or ready and the issue's `in progress` label removed), and the branch.
 
-The checkout stays on that branch: the user may want to look, and it may still get review fixes. The next issue or task gets a new branch of its own (step 3).
+The checkout stays on that branch: the user may want to look, and it may still get review fixes. The next issue or task gets a new branch of its own (step 2).
 
 ## Tools in any agent
 

@@ -1,6 +1,6 @@
 # AGENTS.md
 
-Guidance for coding agents working in this repository, whichever you are. The rules of each area are in `.agents/rules/`, the maintainer's workflow skills in `.agents/skills/`. Claude Code reads this file through `CLAUDE.md`, and the two folders through links in `.claude/`. Keep it under 24,000 bytes: some agents cut off the rest.
+Guidance for coding agents working in this repository, whichever you are. The rules of each area are in `.agents/rules/`, the maintainer's workflow skills in `.agents/skills/`. Claude Code reads this file through `CLAUDE.md`, and the two folders through links in `.claude/` (a new skill needs its own). Keep this file under 24,000 bytes: some agents cut off the rest.
 
 Tankstat is a self-hosted web app: React + TypeScript frontend (Vite) and a .NET 10 backend. Kestrel serves both the API and the built SPA in production.
 
@@ -8,22 +8,22 @@ The README is short on purpose (what it is, the features by name, a quick start,
 
 ## Whom you work for
 
-Everything from *Toolchain and commands* on holds for every change. This section depends on whom you work for.
+Everything outside this section holds for every change.
 
-**A contribution** (you work for anybody but the maintainer, usually in a fork):
+**A contribution** (you work for anybody but the maintainer, whose GitHub account is `carathorys`; when you cannot tell, take it for one):
 
-- [CONTRIBUTING.md](CONTRIBUTING.md) says what a pull request needs and how it is reviewed.
-- Run the whole `mise run test` before you finish a change, and `mise run test:e2e` as well for a new or changed user flow.
-- Leave the workflow skills alone, and never set or remove their labels (`triaging`, `triaged`, `in progress`, `WIP`, `reviewing`, `reviewed`, `approved`, `changes requested`). Say on the issue that you are working on it.
+- Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it says what a pull request needs and how it is reviewed. The description follows `.github/PULL_REQUEST_TEMPLATE.md`.
+- Run the whole `mise run test` before you finish a change. A new or changed user flow also needs a real-browser test: write it, and run its file (`mise run test:e2e -- <file>`).
+- Do not run the workflow skills, and never set or remove their labels (`triaging`, `triaged`, `in progress`, `WIP`, `reviewing`, `reviewed`, `approved`, `changes requested`). Say on the issue that you are working on it.
 - Work however your setup works (worktrees, several agents, no LSP), and end commits and pull requests with your own tool's line, or none.
 
 **The maintainer's sessions,** in any agent:
 
-- **Issue workflow:** three [Agent Skills](https://agentskills.io). `/triage N` analyses, reproduces and plans an issue and never fixes it; `/dev N` implements a `triaged` one on a branch of its own with a draft PR from the first push; `/review N` reviews a PR, posts its findings there only when asked and changes its code only with `--fix`. The labels `triaging`, `in progress` and `reviewing` are claims: another agent is at work there. The steps are in each `SKILL.md`, not here, with what to use in place of a Claude Code tool. The rules all three share are worded alike in each, so change such a rule in all three.
+- **Issue workflow:** goes through the three [Agent Skills](https://agentskills.io), their labels included: `/triage N` plans an issue and never fixes it, `/dev N` implements a `triaged` one, `/review N` reviews a PR. The labels `triaging`, `in progress` and `reviewing` are claims: another agent is at work there. The steps are in each `SKILL.md`, not here. The rules all three share are worded alike in each, so change such a rule in all three.
 - **One agent works at a time, in the main checkout** (the repository folder itself), for every task including `/triage`: no git worktree unless the user asks for one, also because the LSP indexes only the main checkout.
 - **Tests:** run only those a change affects, none for a Markdown-only change except `docs/photo-reading.md`. CI runs the rest.
 - **Simple records:** what goes on GitHub (a comment, an issue, a pull request's description) is short and holds only the facts that matter. Line references and descriptions of how the code looks today go in only when the user asks for them.
-- **Pull request descriptions** never carry the link to the agent's session (no `https://claude.ai/code/session_...` line); the "Generated with Claude Code" line, or your own tool's, stays. Commit trailers are unchanged.
+- **Pull request descriptions** never carry the link to the agent's session (no `https://claude.ai/code/session_...` line); the "Generated with Claude Code" line, or your own tool's, stays. Commits keep the trailers your tool adds.
 
 ## Toolchain and commands
 
@@ -46,7 +46,7 @@ Code lookups (who uses a symbol, where it is defined, a file's symbols) go throu
 
 ## Rules per area
 
-The rules of each area are in `.agents/rules/`, one file per area. **Read the file of every area your change touches before you start**, also when the change begins somewhere else (a migration for a new UI setting, a GraphQL field the Backups page needs). The `paths:` at the top of each file say which files it is about. When a change alters what one of them says, update that file, not this one; a new area gets a file of its own with its `paths:` and a line here.
+The rules of each area are in `.agents/rules/`, one file per area. **Read the whole file of every area your change touches before you start** (in parts when your tool cuts it off), also when the change begins somewhere else (a migration for a new UI setting, a GraphQL field the Backups page needs). The `paths:` at the top of each file say which files it is about. When a change alters what one of them says, update that file, not this one; a new area gets a file of its own with its `paths:` and a line here.
 
 - `fuel-log-and-stats.md`: refuellings, stored consumption, statistics and charts.
 - `expenses-imports-recurring.md`: expenses, importing (Fuelio), recurring expenses and marking them done.

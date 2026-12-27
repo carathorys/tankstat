@@ -12,7 +12,7 @@ How to build the page for a question about the UI or about a process, in `triage
 ## A UI question: a clickable mockup
 
 - Each option is a mockup to click through, switched by tabs or a toggle. Buttons, menus, dialogs and steps react to clicks, so that the flow can be tried and not only looked at.
-- It looks like the app: the theme's colours in the light and the dark scheme, the real English strings (from `en.json`, or the proposed ones, marked as new), a phone and a desktop width (a switch, or side by side).
+- It looks like the app: the theme's colours in the light and the dark scheme, the real English strings (from `en.json`, or the proposed ones, marked as new and with their Hungarian beside them), a phone and a desktop width (a switch, or side by side).
 - It covers the states that matter to the question, and follows the touch-target and accessibility rules of `.agents/rules/frontend.md`.
 
 ## A process question: diagrams

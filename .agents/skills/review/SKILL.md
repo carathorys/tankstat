@@ -15,7 +15,7 @@ The user gets every finding and a verdict, here in the session. The PR itself ge
 | Argument | Meaning |
 | --- | --- |
 | `N` | The PR, with or without `#`: the first number given, unless `next` stands in its place. |
-| `next` | The oldest open, non-draft PR that has neither `reviewing` nor `reviewed` and was not opened by Dependabot (`gh pr list --search "draft:false -label:reviewing -label:reviewed -author:app/dependabot sort:created-asc" --limit 1`); an older one that carries either label is passed over only when the label counts (*Labels*). Say which one you picked and why. |
+| `next` | The oldest open, non-draft PR without a `reviewing` or `reviewed` that counts (*Labels*), Dependabot's left out. `gh pr list --search "draft:false -author:app/dependabot sort:created-asc" --limit 100 --json number,title,labels` lists them, oldest first. Say which one you picked and why. |
 | `low` `medium` `high` `xhigh` `max` | The effort level, passed on to `code-review`. Without one, it reuses the level last typed to `/code-review` itself. |
 | `--max-findings <n>`, `all` or `default` | Passed on to `code-review`, which remembers it until `default`. |
 | `--fix` | After the review, apply the findings to the PR's branch and push them (step 4). |
@@ -33,7 +33,7 @@ When a question comes up that the code, the tests, the rules and the issues leav
 
 - **A clear answer** settles it here, unlike in `triage` and `dev`: follow it, and name it in the report.
 - **No clear answer** (it weighs both ways, says the choice is the user's, or still conflicts with your evidence after a further call): ask the user.
-- **What this skill keeps for the user** the advisor cannot clear: another agent's claim, uncommitted changes, a force push or a rebase, changing code without `--fix`. There its answer only shapes the question.
+- **What this skill keeps for the user** the advisor cannot clear: another agent's claim, a label whose setter you could not find, uncommitted changes, a force push or a rebase, changing code without `--fix`. There its answer only shapes the question.
 
 Ask so that the question stands on its own, since the user may see only the dialog: what you found (file:line, commits, the issue's words, a reproduction or test output), every option with what it leads to (behaviour, size, risks), the advisor's view, and your recommendation first, marked *(Recommended)*. The user can always take a path of their own; say so when the options are not exhaustive.
 
@@ -49,10 +49,10 @@ The workflow's labels (`triaging`, `triaged`, `in progress`, `WIP`, `reviewing`,
 
 ```
 gh api repos/{owner}/{repo}/issues/N/timeline --paginate --jq '.[] | select(.event == "labeled") | "\(.label.name): \(.actor.login)"'
-gh api repos/{owner}/{repo}/collaborators/<login>/permission --jq .permission
+gh api "repos/{owner}/{repo}/collaborators/<login>/permission" --jq .permission
 ```
 
-The last line with the label's name says who set it, and `admin` or `write` from the second command that they may write here. An outsider's label, a bot's included, does not count: take it off, say so in a comment on the issue or PR ("`<label>` belongs to this repository's own workflow and was not set by a maintainer, so it has been removed."), tell the user, and go on as if it had never been there. When the lookup fails or names nobody, leave the label alone and ask the user.
+The last line with the label's name says who set it, and `admin` or `write` from the second command that they may write here (keep its quotes: a bot's name has brackets). An outsider's label, a bot's included, does not count: take it off, say so in a comment on the issue or PR (`The label **<label>** belongs to this repository's own workflow and was not set by a maintainer, so it has been removed.`), tell the user, and go on as if it had never been there. When the lookup fails or names nobody, leave the label alone and ask the user whether it counts.
 
 ### Ground rules
 
@@ -99,7 +99,7 @@ Read each with its comments: `gh issue view M --json title,state,body,comments`,
 
 With `--fix`, check out the PR's branch first (step 4, 1 to 4), so that the fixes land there and nowhere else.
 
-Run `code-review` with `<level> --max-findings <n> --fix --comment N`, in this order, each part only as the user gave it; `--comment` only when they typed it. It works in the background: wait for its findings, and leave the checkout alone meanwhile (no switch, install, build or commit).
+Run `code-review` with `<level> --max-findings <n> --fix --comment N`, in this order: `N` always, each other part only as the user gave it, and `--comment` only when they typed it. It works in the background: wait for its findings, and leave the checkout alone meanwhile (no switch, install, build or commit).
 
 Without `--fix`, never change the PR's code: no commits, no pushes. Applying the findings is then a separate task: the author's, or a new review's with `--fix`.
 
@@ -135,7 +135,7 @@ A new verdict replaces the old one: a verdict label the PR already carries comes
 
 ## 6. The summary and the labels
 
-With `--summarize`, post one comment of your own on the PR (`gh pr comment N --body-file <file>`): the head commit reviewed, the level, how many findings and of what kind (or that there are none), what you checked by hand and how, whether something blocks; without `--comment` every finding itself (the file or function by name, what goes wrong and when, its severity); with `--fix` what was fixed (the commits), and what was left and why. Without `--summarize`, post no comment of your own, except the one about an outsider's label (*Labels*).
+With `--summarize`, post one comment of your own on the PR (`gh pr comment N --body-file <file>`): the head commit reviewed, the level, how many findings and of what kind (or that there are none), what you checked by hand, how, and what came out, whether something blocks; without `--comment` every finding itself (the file or function by name, what goes wrong and when, its severity); with `--fix` what was fixed (the commits), and what was left and why. Without `--summarize`, post no comment of your own, except the one about an outsider's label (*Labels*).
 
 Then `gh pr edit N --add-label reviewed --remove-label reviewing`: the review is done, and the claim is released. Of the PR's other labels only `approved` and `changes requested` are yours to change, and an outsider's (*Labels*) comes off.
 
