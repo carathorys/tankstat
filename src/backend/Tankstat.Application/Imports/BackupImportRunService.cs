@@ -313,8 +313,9 @@ public sealed class BackupImportRunService(
         var ahead = run.State == ImportRunState.Waiting ? (active ?? await runs.ListActiveAsync(ct)).Count(r => r.Id != run.Id && (r.State == ImportRunState.Running || r.QueuedAt < run.QueuedAt)) : 0;
         var plan = ImportRunJson.Read<ImportRunPlan>(run.Plan) ?? new ImportRunPlan([]);
         var progress = runner.ProgressOf(run.Id) ?? new ImportRunProgress(Math.Min(run.DoneCars + 1, run.Cars), run.Cars, run.DoneEntries, run.Entries);
+        // The anonymous user (sign-in off) is nobody by name: the page says "someone" in its own language (#349).
         return new ImportRunView(
-            run.Id, run.Kind, run.StartedById, mine ? viewer.DisplayName : (await users.FindByIdAsync(run.StartedById, ct))?.DisplayName, run.State, run.Failure, run.CancelledById,
+            run.Id, run.Kind, run.StartedById, mine ? viewer.IsAnonymous ? null : viewer.DisplayName : (await users.FindByIdAsync(run.StartedById, ct))?.DisplayName, run.State, run.Failure, run.CancelledById,
             run.QueuedAt, run.StartedAt, run.EndedAt, ahead, progress, plan, mine ? ImportRunJson.Read<ImportRunReport>(run.Report) : null,
             mine && runner.SessionOf(run.Id) is not null);
     }

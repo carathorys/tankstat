@@ -31,7 +31,7 @@ public sealed class CarRestoreSignInOffTests : IDisposable
     public async Task ACarComesBackWithTheCode_AskedForAgainAtTheStart_AndTheBellSaysSo()
     {
         const string Open = "mutation($f: String!, $c: String) { openCarRestore(file: $f, code: $c) { token state } }";
-        const string Start = "mutation($i: StartCarRestoreInput!) { startCarRestore(input: $i) { id kind } }";
+        const string Start = "mutation($i: StartCarRestoreInput!) { startCarRestore(input: $i) { id kind startedByName } }";
         var client = _app.NewClient();
         var car = (await client.Gql("mutation { addVehicle(input: { name: \"Golf\", fuelType: PETROL }) { id } }")).Data().GetProperty("addVehicle").GetProperty("id").GetString()!;
         var file = Path.GetFileName((await _app.Factory.Services.GetRequiredService<IBackupWriter>().WriteAsync(new BackupRequest(), default)).Path);
@@ -50,6 +50,7 @@ public sealed class CarRestoreSignInOffTests : IDisposable
         Assert.Equal("backup.codeRequired", (await client.Gql(Start, new { i = new { token, cars } })).ErrorKey());
         var run = (await client.Gql(Start, new { i = new { token, cars, code } })).Data().GetProperty("startCarRestore");
         Assert.Equal("RESTORE", run.GetProperty("kind").GetString());
+        Assert.Equal(JsonValueKind.Null, run.GetProperty("startedByName").ValueKind); // nobody by name: the page says "someone"
         var ended = await Until(async () => (await client.Gql("{ myRestoreRun { state report { restore { ownerName } } fileToken } }")).Data().GetProperty("myRestoreRun"),
             a => a.GetProperty("state").GetString() is "DONE" or "NOT_FINISHED");
         Assert.Equal("DONE", ended.GetProperty("state").GetString());
