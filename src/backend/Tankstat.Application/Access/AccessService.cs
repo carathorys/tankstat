@@ -54,7 +54,7 @@ public sealed class AccessService(
         throw new UnauthenticatedException();
     }
 
-    /// <summary>Administrators only; never available when authentication is off (there is no real administrator then).</summary>
+    /// <summary>Administrators only; never available when authentication is off (there is no real administrator then); the Backups page asks <c>BackupAccess</c> instead.</summary>
     public async Task<Principal> RequireAdminAsync(CancellationToken ct)
     {
         var principal = await RequirePrincipalAsync(ct);

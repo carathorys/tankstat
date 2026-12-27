@@ -5,7 +5,8 @@ namespace Tankstat.Application.Setup;
 /// <summary>
 /// The instance's one-time code, made at every start (an in-process restart too) and written to the server's log: whoever reads the log
 /// may use it. It guards what has no administrator to ask: the setup while it waits (the first administrator, the acknowledgement with
-/// sign-in off, restoring a backup into the empty instance), and with sign-in off a restore asked for from the app. 12 characters of a
+/// sign-in off, restoring a backup into the empty instance), and with sign-in off a restore asked for from the app, the
+/// whole backup's or chosen cars' (<c>BackupAccess</c>). 12 characters of a
 /// 32-letter alphabet without 0/O and 1/I (60 bits, out of reach of guessing over HTTP, so a wrong try voids nothing: a lockout would let
 /// anyone who reaches a waiting instance keep its setup locked), shown in groups of four; compared in fixed time, the hyphens, spaces
 /// and case of the typed code ignored.
