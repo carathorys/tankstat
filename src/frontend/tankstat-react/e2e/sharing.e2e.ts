@@ -1,5 +1,5 @@
 import { expect, test, newContext } from './support/test.ts'
-import { addDueRecurring, addVehicle, createUser, openVehicle, pageLoaded, signIn, signInAsNewUser } from './support/app.ts'
+import { addDueRecurring, addVehicle, choose, createUser, openVehicle, pageLoaded, signIn, signInAsNewUser } from './support/app.ts'
 
 // Sharing a vehicle's logs with someone else, what they then see and may do, and the notifications that tell people about it.
 
@@ -9,8 +9,7 @@ test("shares a vehicle's logs, and the other person logs a refuelling", async ({
   const friend = await createUser()
 
   await openVehicle(page, vehicle.id, 'sharing')
-  await page.getByRole('combobox', { name: 'Person' }).click()
-  await page.getByRole('option', { name: new RegExp(friend.name) }).click()
+  await choose(page, 'Person', friend.name)
   await page.getByRole('button', { name: 'Give access' }).click()
   await expect(page.getByRole('combobox', { name: `Access of ${friend.name}` })).toBeVisible()
 
