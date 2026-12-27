@@ -553,4 +553,61 @@ public sealed partial class BackupImportRunTests
         await using var check = await here.Get<IDbContextFactory<AppDbContext>>().CreateDbContextAsync();
         Assert.False(await check.Vehicles.IgnoreQueryFilters().AnyAsync(v => v.Id == golf));
     }
+
+    [Theory, MemberData(nameof(Providers))]
+    public async Task WithSignInOff_AGoneCarComesBackToItsOwnerWhileThatAccountExists_OtherwiseToEveryone(string provider)
+    {
+        if (Instance(provider, "here", signInOff: true) is not { } here) return;
+        // From a time with accounts: Anna still has hers, Dave does not. The Polo was added with sign-in off, with a chart and an arrangement of "Just me".
+        var (anna, dave, everyone) = (await PersonAsync(here, "Anna"), await PersonAsync(here, "Dave"), Principal.Anonymous);
+        async Task<Guid> CarAsync(Principal owner, string name) => await AsAsync(here, owner, async sp =>
+        {
+            var car = (await sp.GetRequiredService<VehicleService>().AddAsync(name, null, FuelType.Petrol, MeasurementUnits.Metric, default)).Id;
+            await sp.GetRequiredService<RefuelingService>().LogAsync(car, new(Day, 40, 60, "EUR", 10_000, true, null), default);
+            return car;
+        });
+        var (golf, fiat, polo) = (await CarAsync(anna, "Golf"), await CarAsync(dave, "Fiat"), await CarAsync(everyone, "Polo"));
+        var chart = await AsAsync(here, everyone, async sp =>
+            (await sp.GetRequiredService<ChartService>().CreateAsync(polo, new ChartInput("Mine", Recipe(ChartMetric.FuelVolume), false), default)).Id);
+        var backup = await here.Get<IBackupWriter>().WriteAsync(new BackupRequest(), default);
+        await AsAsync(here, everyone, async sp =>
+        {
+            foreach (var car in new[] { golf, fiat, polo }) await sp.GetRequiredService<VehicleService>().DeleteAsync(car, default);
+            return await sp.GetRequiredService<VehicleService>().EmptyTrashAsync(default);
+        });
+        await using (var db = await here.Get<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+            await db.Users.Where(u => u.Id == dave.Id).ExecuteDeleteAsync();
+
+        var (file, code) = (Path.GetFileName(backup.Path), here.Get<Tankstat.Application.Setup.OneTimeCode>().Value);
+        Assert.Equal("backup.codeRequired", (await Assert.ThrowsAsync<ForbiddenException>(() => AsAsync(here, everyone, sp => sp.GetRequiredService<CarRestoreService>().OpenAsync(file, default)))).Key);
+        var status = await AsAsync(here, everyone, sp => sp.GetRequiredService<CarRestoreService>().OpenAsync(file, default, code));
+        for (var i = 0; i < 600 && here.Get<IBackupImportSessions>().Find(everyone.Id, status.Token)!.State == BackupImportState.Opening; i++) await Task.Delay(50);
+
+        var page = await AsAsync(here, everyone, sp => sp.GetRequiredService<CarRestoreService>().CarsAsync(status.Token, null, null, 0, 50, default));
+        RestoreCarState State(Guid id) => page.Cars.Single(c => c.Car.Id == id).State;
+        Assert.Equal((RestoreCarState.Gone, RestoreCarState.OwnerGone, RestoreCarState.Gone), (State(golf), State(fiat), State(polo)));
+        Assert.All(page.Cars, c => Assert.Null(c.Car.OwnerEmail)); // everyone reads this answer
+        Assert.Empty(await AsAsync(here, everyone, sp => sp.GetRequiredService<CarRestoreService>().PeopleAsync(default)));
+
+        // An owner sent anyway is ignored: there is nobody to pick one.
+        List<ImportCarChoice> cars = [new(golf, null), new(fiat, null, OwnerId: anna.Id), new(polo, null)];
+        var review = await AsAsync(here, everyone, sp => sp.GetRequiredService<CarRestoreService>().ReviewAsync(status.Token, cars, default));
+        Assert.Equal([(anna.Id, "Anna"), (everyone.Id, null), (everyone.Id, null)], review.Select(r => (r.Restore!.OwnerId, r.Restore.OwnerName)));
+        Assert.Equal("backup.codeRequired", (await Assert.ThrowsAsync<ForbiddenException>(() => AsAsync(here, everyone, sp => sp.GetRequiredService<CarRestoreService>().StartAsync(status.Token, cars, default)))).Key);
+        // Nor does the token open the way round, as an import.
+        Assert.Equal("import.expired", (await Assert.ThrowsAsync<DomainException>(() => AsAsync(here, everyone, sp => sp.GetRequiredService<BackupImportRunService>().StartAsync(status.Token, [new(golf, null)], default)))).Key);
+
+        var run = await AsAsync(here, everyone, sp => sp.GetRequiredService<CarRestoreService>().StartAsync(status.Token, cars, default, code));
+        var ended = await FinishedAsync(here, run.Id);
+        Assert.Equal(ImportRunState.Done, ended.State);
+        Assert.All(ImportRunJson.Read<ImportRunReport>(ended.Report)!.Cars, c => Assert.Equal((false, 0, 1, 0), (c.LeftOut, c.Refused.Count, c.Refuelings, c.Restore!.PeopleLeftOut)));
+        await using (var db = await here.Get<IDbContextFactory<AppDbContext>>().CreateDbContextAsync())
+        {
+            Assert.Equal((anna.Id, everyone.Id, everyone.Id), ((await db.Vehicles.SingleAsync(v => v.Id == golf)).OwnerId, (await db.Vehicles.SingleAsync(v => v.Id == fiat)).OwnerId,
+                (await db.Vehicles.SingleAsync(v => v.Id == polo)).OwnerId));
+            Assert.Equal(dave.Id, (await db.Refuelings.SingleAsync(r => r.VehicleId == fiat)).CreatedById); // who logged it, though gone
+            Assert.True(await db.VehicleCharts.AnyAsync(c => c.Id == chart && c.CreatedById == everyone.Id && !c.IsShared));
+        }
+        Assert.Contains(await ToldAsync(here, everyone.Id), n => n.Kind == NotificationKind.RestoreFinished);
+    }
 }

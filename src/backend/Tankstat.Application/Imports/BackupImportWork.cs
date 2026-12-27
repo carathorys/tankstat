@@ -433,9 +433,12 @@ public sealed class BackupImportWork(
                 {
                     // Gone: it comes back whole, to its owner (or the one picked), with its sharing for those who still have an account.
                     var owner = chosen.OwnerId ?? car.Car.OwnerId;
+                    var account = await users.FindByIdAsync(owner, ct) is { IsDisabled: false } enabled ? enabled : null;
+                    // With sign-in off (#349) a car whose owner has no account is everyone's, the anonymous user's.
+                    if (account is null && starter.IsAnonymous) owner = starter.Id;
                     // Decided when the run was queued; the account may be gone since (the car purged while the run waited, the one picked
                     // deleted): never a car for nobody. The car is left out with the reason.
-                    if (await users.FindByIdAsync(owner, ct) is not { IsDisabled: false })
+                    else if (account is null)
                         throw new DomainException("restore.ownerGone", "The owner this car was to come back to has no account any more.", new { Car = car.Car.Name });
                     vehicle = await vehicles.RestoreAsync(car.Car.Id, owner, car.Car.Name, car.Car.LicensePlate, car.Car.FuelType, car.Car.Units, ct);
                     compared = BackupImportRules.Whole(car);
@@ -446,7 +449,7 @@ public sealed class BackupImportWork(
                         else if (await users.FindByIdAsync(grant.GranteeId, ct) is not null) granted.Add((grant.GranteeId, grant.Level));
                         else gone.Add(grant.Name ?? "");
                     var written = await sharing.RestoreLogAccessAsync(vehicle.Id, granted, ct);
-                    restoreReport = new ImportRestoreReport(owner, CameBack: true, written, gone, 0, (await users.FindByIdAsync(owner, ct))?.DisplayName);
+                    restoreReport = new ImportRestoreReport(owner, CameBack: true, written, gone, 0, account?.DisplayName);
                 }
             }
             else if (chosen.TargetVehicleId is { } targetId)
@@ -664,9 +667,10 @@ public sealed class BackupImportWork(
 
         // The media (#339): the photos of the logs that are the car's now, the picture, the widgets, the dashboards.
         ImportMediaReport? mediaReport = null;
-        // A restore's people (#340, decision 5): a person's own widgets and dashboard come when they have an account and can see the car now.
+        // A restore's people (#340, decision 5): a person's own widgets and dashboard come when they have an account and can see the car now;
+        // with sign-in off the anonymous user's do too (#349).
         var people = !restore ? null : new RestoreMedia(async (userId, token) =>
-            await users.FindByIdAsync(userId, token) is { } user && await access.LogLevelOfAsync(user.Id, user.IsAdmin, vehicle, token) >= Domain.Access.AccessLevel.View);
+            starter.IsAnonymous && userId == starter.Id || await users.FindByIdAsync(userId, token) is { } user && await access.LogLevelOfAsync(user.Id, user.IsAdmin, vehicle, token) >= Domain.Access.AccessLevel.View);
         if (chosen.Kinds?.Media is { } media)
             mediaReport = await mediaWork.RunAsync(run, file, car.Car.Id, vehicle, starter, media,
                 (type, log) => (type == Domain.Photos.LogType.Refueling ? fuelIds : expenseIds).TryGetValue(log, out var here) ? here : null, Refused, step, ct, people);

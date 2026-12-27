@@ -13,12 +13,13 @@ public static class RunRestore
     public static bool Active => RunContext.Current is { Restoring: true };
 
     /// <summary>
-    /// Refuses a restore-only way in outside a partial restore's run, or for anyone but a real administrator. A bug, never a person's
+    /// Refuses a restore-only way in outside a partial restore's run, or for anyone but an administrator (the anonymous user with sign-in off,
+    /// #349, whose restore the one-time code let in). A bug, never a person's
     /// doing: nothing outside the restore's work reaches these ways in.
     /// </summary>
     public static void Require(Principal principal)
     {
-        if (!Active || !principal.IsAdmin || principal.IsAnonymous)
+        if (!Active || !principal.IsAdmin)
             throw new InvalidOperationException("Only a partial restore's run, started by an administrator, may choose ids, owners and creators.");
     }
 }

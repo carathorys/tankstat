@@ -1,8 +1,8 @@
-import type { TypedDocumentNode as DocumentNode } from '@graphql-typed-document-node/core';
 /** Internal type. DO NOT USE DIRECTLY. */
 type Exact<T extends { [key: string]: unknown }> = { [K in keyof T]: T[K] };
 /** Internal type. DO NOT USE DIRECTLY. */
 export type Incremental<T> = T | { [P in keyof T]?: P extends ' $fragmentName' | '__typename' ? T[P] : never };
+import type { TypedDocumentNode as DocumentNode } from '@graphql-typed-document-node/core';
 export type AccessLevel =
   | 'DELETE'
   | 'EDIT'
@@ -865,6 +865,7 @@ export type StartBackupImportInput = {
 
 export type StartCarRestoreInput = {
   cars: Array<ImportCarChoiceInput>;
+  code?: string | null | undefined;
   token: string;
 };
 

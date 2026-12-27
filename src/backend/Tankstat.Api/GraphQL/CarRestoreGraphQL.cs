@@ -18,7 +18,8 @@ public sealed record RestoreCarPageInfo(int Total, IReadOnlyList<RestoreCarOffer
 public sealed record RestorePersonInfo(Guid Id, string Name, string Email);
 
 /// <param name="Token">From <c>openCarRestore</c>, once the restore point is opened.</param>
-public sealed record StartCarRestoreInput(string Token, IReadOnlyList<ImportCarChoiceInput> Cars);
+/// <param name="Code">With sign-in off the one-time code from the server's log, asked for again here.</param>
+public sealed record StartCarRestoreInput(string Token, IReadOnlyList<ImportCarChoiceInput> Cars, string? Code = null);
 
 /// <param name="Passphrase">The passphrase the backup's key was made from; used for this try and kept nowhere.</param>
 /// <param name="Identity">Or the identity (<c>AGE-SECRET-KEY-1...</c>); used for this try and kept nowhere.</param>
@@ -27,7 +28,7 @@ public sealed record CarRestoreKeyInput(string Token, string? Passphrase, string
 [ExtendObjectType(OperationTypeNames.Query)]
 public sealed class CarRestoreQueries
 {
-    /// <summary>How the opened restore point stands (administrators). Asked again while it is being opened.</summary>
+    /// <summary>How the opened restore point stands (administrators, or anyone with sign-in off). Asked again while it is being opened.</summary>
     public async Task<BackupImportInfo> GetCarRestore(string token, [Service] CarRestoreService restores, CancellationToken ct) =>
         BackupImportInfo.From(await restores.StatusAsync(token, ct));
 
@@ -44,7 +45,7 @@ public sealed class CarRestoreQueries
             [.. page.Owners.Select(o => new RestoreOwnerInfo(o.Id, o.Name))]);
     }
 
-    /// <summary>Every account here, for the owner picker of a car whose owner has no account (administrators).</summary>
+    /// <summary>Every account here, for the owner picker of a car whose owner has no account (administrators; nobody with sign-in off, where none is picked).</summary>
     public async Task<IReadOnlyList<RestorePersonInfo>> GetRestorePeople([Service] CarRestoreService restores, CancellationToken ct) =>
         [.. (await restores.PeopleAsync(ct)).Select(p => new RestorePersonInfo(p.Id, p.Name, p.Email))];
 
@@ -71,8 +72,9 @@ public sealed class CarRestoreQueries
 public sealed class CarRestoreMutations
 {
     /// <summary>Opens a restore point of the Backups page (by its file name) to restore cars from: never copied, never deleted.</summary>
-    public async Task<BackupImportInfo> OpenCarRestore(string file, [Service] CarRestoreService restores, CancellationToken ct) =>
-        BackupImportInfo.From(await restores.OpenAsync(file, ct));
+    /// <param name="code">With sign-in off the one-time code from the server's log (<c>backup.codeRequired</c>).</param>
+    public async Task<BackupImportInfo> OpenCarRestore(string file, [Service] CarRestoreService restores, CancellationToken ct, string? code = null) =>
+        BackupImportInfo.From(await restores.OpenAsync(file, ct, code));
 
     /// <summary>Tries a passphrase or an identity on the encrypted restore point; no limit on tries.</summary>
     public async Task<BackupImportInfo> SubmitCarRestoreKey(CarRestoreKeyInput input, [Service] CarRestoreService restores, CancellationToken ct) =>
@@ -82,7 +84,7 @@ public sealed class CarRestoreMutations
     public async Task<ImportRunInfo> StartCarRestore(StartCarRestoreInput input, [Service] CarRestoreService restores, [Service] AccessService access,
         [Service] IOptionsSnapshot<Tankstat.Application.Runs.RunOptions> runs, CancellationToken ct)
     {
-        var v = await restores.StartAsync(input.Token, [.. input.Cars.Select(c => c.ToChoice())], ct);
+        var v = await restores.StartAsync(input.Token, [.. input.Cars.Select(c => c.ToChoice())], ct, input.Code);
         return ImportRunInfo.From(v, (await access.RequirePrincipalAsync(ct)).Id, input.Token, runs.Value.LimitMinutes);
     }
 

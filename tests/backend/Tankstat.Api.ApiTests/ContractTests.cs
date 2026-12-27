@@ -434,16 +434,17 @@ public class ContractTests
         Assert.Equal("backup.codeRequired", restore.GetProperty("errors")[0].GetProperty("extensions").GetProperty("key").GetString());
     }
 
-    [Theory]
-    [InlineData("mutation { openCarRestore(file: \"tankstat-backup-20260101T000000Z.zip\") { token } }")]
-    [InlineData("{ restorePeople { id email } }")]
-    [InlineData("{ restoreCars(token: \"x\", skip: 0, take: 10) { total } }")]
-    [InlineData("{ myRestoreRun { id } }")]
-    public async Task RestoringCars_IsRefused_WithoutAnAdministrator(string operation)
+    [Fact]
+    public async Task WithSignInOff_RestoringCars_NeedsTheCodeToOpenAndToStart_AndNamesNobodysEmail()
     {
-        var body = await Query(operation);
+        async Task<string?> KeyOf(string operation) => (await Query(operation)).GetProperty("errors")[0].GetProperty("extensions").GetProperty("key").GetString();
 
-        Assert.Equal("auth.adminRequired", body.GetProperty("errors")[0].GetProperty("extensions").GetProperty("key").GetString());
+        Assert.Equal("backup.codeRequired", await KeyOf("mutation { openCarRestore(file: \"tankstat-backup-20260101T000000Z.zip\") { token } }"));
+        Assert.Equal("backup.codeRequired", await KeyOf("mutation { openCarRestore(file: \"tankstat-backup-20260101T000000Z.zip\", code: \"ABCD-EFGH-JKLM\") { token } }"));
+        Assert.Equal("backup.codeRequired", await KeyOf("mutation { startCarRestore(input: { token: \"x\", cars: [] }) { id } }"));
+        Assert.Equal("restore.expired", await KeyOf("{ restoreCars(token: \"x\", skip: 0, take: 10) { total } }"));
+        Assert.Equal(0, (await Query("{ restorePeople { id email } }")).GetProperty("data").GetProperty("restorePeople").GetArrayLength());
+        Assert.False((await Query("{ myRestoreRun { id } importRuns { id } }")).TryGetProperty("errors", out _));
     }
 
     [Fact]
