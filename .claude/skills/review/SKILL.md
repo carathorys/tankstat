@@ -33,7 +33,7 @@ Whenever a question comes up, ask the advisor first, before you ask the user or 
 
 - **A clear answer** settles it here, unlike in `triage` and `dev`: follow it, and name it in the report.
 - **No clear answer** (it weighs both ways, says the choice is the user's, or still conflicts with your evidence after a further call): ask the user.
-- **What this skill keeps for the user** the advisor cannot clear: another agent's claim, uncommitted changes, a force push or a rebase, changing code without `--fix`, a commit on a Dependabot branch. There its answer only shapes the question.
+- **What this skill keeps for the user** the advisor cannot clear: another agent's claim, uncommitted changes, a force push or a rebase, changing code without `--fix`. There its answer only shapes the question.
 
 Ask so that the question stands on its own, since the user may see only the dialog: what you found (file:line, commits, the issue's words, a reproduction or test output), every option with what it leads to (behaviour, size, risks), the advisor's view, and your recommendation first, marked *(Recommended)*. The user can always take a path of their own; say so when the options are not exhaustive.
 
@@ -61,7 +61,7 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 - **`reviewed`:** it has been reviewed. Tell the user and stop, unless they asked for a new review explicitly ("review #99 again"). New commits after a review do not take the label off.
 - **A draft** (`isDraft`, usually labelled `WIP`) is not finished: tell the user that it is still a draft, then go on.
 - **From a fork, with `--fix`** (`isCrossRepository`): its branch is not ours to push to. Ask whether to review it without `--fix`.
-- **Dependabot's** (`author.login` is `app/dependabot`): tell the user. A commit of ours on its branch stops Dependabot from rebasing it, so when they typed `--fix`, ask whether the fixes may go there. Otherwise review it without `--fix`; a finding is then fixed on a branch of its own.
+- **Dependabot's** (`author.login` is `app/dependabot`): tell the user, then go on. With `--fix` the fixes go to its branch like any other's; say in the report that Dependabot no longer rebases it by itself.
 
 Claim it as soon as the gate passes, before reading the PR, so that no other agent picks it up meanwhile: `gh pr edit N --add-label reviewing` (with `--remove-label reviewed` on a new review). The label stays on while a question waits, and comes off when `reviewed` goes on (step 6). If you give the review up, take it off and tell the user, with `--comment` or `--summarize` on the PR as well.
 
