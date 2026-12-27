@@ -898,6 +898,7 @@ it('with sign-in off the page works without an administrator: the settings are n
   const overview = within(screen.getByRole('region', { name: 'This server' }))
   expect(overview.getByText(/^Sign-in is off, so the Server settings page is not available/)).toBeInTheDocument()
   expect(overview.queryByRole('link')).not.toBeInTheDocument()
+  await check(document.body)
 
   await ui.click(screen.getByRole('button', { name: /^Restore the backup of/ }))
   const dialog = await screen.findByRole('alertdialog')
@@ -917,6 +918,16 @@ it('with sign-in off the page works without an administrator: the settings are n
   expect(calls.RestoreBackup[1]).toEqual({ file: 'tankstat-backup-20261010T020000Z.zip', passphrase: null, identity: null, code: 'ABCD-EFGH-JKLM' })
   await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
   expect(reload).not.toHaveBeenCalled()
+})
+
+it('an import nobody is named for says someone started it', async () => {
+  backupsServer({ signInOff: true })
+  const run = { __typename: 'ImportRunInfo', id: 'r1', kind: 'RESTORE', startedByName: null, mine: true, state: 'WAITING', failure: null, queuedAt: '2026-11-16T10:00:00Z', startedAt: null, ahead: 1, fileToken: null,
+    limitMinutes: 10, progress: { __typename: 'ImportRunProgressInfo', car: 0, cars: 1, done: 0, total: 9 }, cars: [{ __typename: 'ImportRunCarInfo', carId: 'c1', name: 'Octavia', targetName: null }], report: null }
+  server.use(graphql.query('ImportRuns', () => HttpResponse.json({ data: { importRuns: [run] } })))
+  await openBackups()
+  expect(await screen.findByText(/^A restore started by someone has been waiting since /)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Cancel it: someone' })).toBeInTheDocument()
 })
 
 it('an administrator is asked for no code', async () => {

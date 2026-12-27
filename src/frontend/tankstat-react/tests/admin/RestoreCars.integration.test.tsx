@@ -355,6 +355,31 @@ it('with sign-in off an encrypted restore point takes the code and the key at on
   expect(calls.keys.map((k) => k.passphrase)).toEqual(['wrong', 'right'])
 })
 
+it("an everyone's car still here says its owner stays, and the owner filter names the cars without one", async () => {
+  const { ui } = setup({ signInOff: {} })
+  server.use(
+    graphql.query('RestoreCars', () =>
+      HttpResponse.json({
+        data: {
+          restoreCars: {
+            __typename: 'RestoreCarPageInfo', total: 1, owners: [{ __typename: 'RestoreOwnerInfo', id: NOBODY, name: null }],
+            cars: [offer('HERE', car('golf', 'Golf', { ownerId: NOBODY, ownerName: null, ownerEmail: null }), { ownerIdHere: NOBODY, missingRefuelings: 2 })],
+          },
+        },
+      }),
+    ),
+    graphql.query('RestoreReview', () => HttpResponse.json({ data: { restoreReview: [review('golf', 'Golf', { state: 'HERE', ownerId: NOBODY, ownerName: null })] } })),
+  )
+  await ui.type(await screen.findByRole('textbox', { name: 'Setup code' }), 'ABCD-EFGH-JKLM')
+  await ui.click(screen.getByRole('button', { name: 'Open the backup' }))
+  await ui.click(within(await screen.findByRole('region', { name: 'Golf' })).getAllByRole('checkbox')[0])
+  await ui.click(screen.getByRole('combobox', { name: 'Owner' }))
+  expect((await screen.findAllByRole('option')).map((o) => o.textContent)).toEqual(['Everyone', 'No owner (added with sign-in off)'])
+  await ui.click(screen.getByRole('option', { name: 'Everyone' }))
+  await ui.click(await screen.findByRole('button', { name: 'Review' }))
+  expect(await screen.findByText('Its owner stays as it is today.')).toBeInTheDocument()
+})
+
 it('a start refused for its code asks for the new one on the review', async () => {
   const { calls, ui } = setup({ signInOff: { restartedBeforeStart: true } })
   await ui.type(await screen.findByRole('textbox', { name: 'Setup code' }), 'ABCD-EFGH-JKLM')

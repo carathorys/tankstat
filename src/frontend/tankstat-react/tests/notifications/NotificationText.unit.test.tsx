@@ -139,6 +139,8 @@ it("words a partial restore for the administrator who ran it, the other administ
   })
   expect(say('RESTORE_NOT_FINISHED', { reason: 'Failed' }, run)).toEqual({ text: 'Your restore did not finish: nothing was restored.', href: '/admin/backups/restore?run=run1' })
   expect(say('RESTORE_CANCELLED', { actor: 'Eve' }, run).text).toBe('Eve cancelled your restore: nothing was restored.')
+  // Done with sign-in off, nobody is named (#349).
+  expect(say('RESTORE_CANCELLED', {}, run).text).toBe('Someone cancelled your restore: nothing was restored.')
   expect(say('CARS_RESTORED', { actor: 'Ada', count: '2', names: 'Golf, Polo', date: '2026-11-03' }, run).text).toMatch(/^Ada restored 2 cars from the backup of .*2026.*: Golf, Polo\.$/)
   const car = { subject: { type: 'VEHICLE' as const, id: 'golf' }, context: null }
   const back = say('CAR_RESTORED', { actor: 'Ada', vehicleName: 'Golf', date: '2026-11-03', how: 'back', count: '3', kinds: '' }, car)

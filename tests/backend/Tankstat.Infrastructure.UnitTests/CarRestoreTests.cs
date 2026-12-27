@@ -614,4 +614,52 @@ public sealed partial class BackupImportRunTests
         }
         Assert.Contains(await ToldAsync(here, everyone.Id), n => n.Kind == NotificationKind.RestoreFinished);
     }
+
+    [Theory, MemberData(nameof(Providers))]
+    public async Task WithSignInOff_AnEveryonesCarStillHere_GetsWhatIsMissing_OrIsReplacedWhenItsNameIsTyped(string provider)
+    {
+        if (Instance(provider, "here", signInOff: true) is not { } here) return;
+        var everyone = Principal.Anonymous;
+        var (golf, lost) = await AsAsync(here, everyone, async sp =>
+        {
+            var golf = (await sp.GetRequiredService<VehicleService>().AddAsync("Golf", null, FuelType.Petrol, MeasurementUnits.Metric, default)).Id;
+            await sp.GetRequiredService<RefuelingService>().LogAsync(golf, new(Day, 40, 60, "EUR", 10_000, true, null), default);
+            return (golf, (await sp.GetRequiredService<RefuelingService>().LogAsync(golf, new(Day.AddDays(10), 38, 57, "EUR", 10_600, true, null), default)).Id);
+        });
+        var backup = await here.Get<IBackupWriter>().WriteAsync(new BackupRequest(), default);
+        var before = await RowsOfAsync(here, golf);
+        await AsAsync(here, everyone, async sp =>
+        {
+            await sp.GetRequiredService<RefuelingService>().DeleteAsync(lost, default);
+            return await sp.GetRequiredService<RefuelingService>().EmptyTrashAsync(default);
+        });
+        var code = here.Get<Tankstat.Application.Setup.OneTimeCode>().Value;
+        async Task<string> OpenAsync()
+        {
+            var opened = await AsAsync(here, everyone, sp => sp.GetRequiredService<CarRestoreService>().OpenAsync(Path.GetFileName(backup.Path), default, code));
+            for (var i = 0; i < 600 && here.Get<IBackupImportSessions>().Find(everyone.Id, opened.Token)!.State == BackupImportState.Opening; i++) await Task.Delay(50);
+            return opened.Token;
+        }
+
+        var token = await OpenAsync();
+        var offer = Assert.Single((await AsAsync(here, everyone, sp => sp.GetRequiredService<CarRestoreService>().CarsAsync(token, null, null, 0, 50, default))).Cars);
+        Assert.Equal((RestoreCarState.Here, 1, (string?)null), (offer.State, offer.MissingRefuelings, offer.Car.OwnerEmail));
+        var review = Assert.Single(await AsAsync(here, everyone, sp => sp.GetRequiredService<CarRestoreService>().ReviewAsync(token, [new(golf, null)], default)));
+        Assert.Equal((RestoreCarState.Here, everyone.Id, (string?)null), (review.Restore!.State, review.Restore.OwnerId, review.Restore.OwnerName));
+        var run = await AsAsync(here, everyone, sp => sp.GetRequiredService<CarRestoreService>().StartAsync(token, [new(golf, null)], default, code));
+        Assert.Equal(ImportRunState.Done, (await FinishedAsync(here, run.Id)).State);
+        Assert.Equal(before["Refuelings"], (await RowsOfAsync(here, golf))["Refuelings"]); // under its own id, by who logged it
+
+        // Another entry since, then everything of the kind replaced: the name is still typed.
+        await AsAsync(here, everyone, sp => sp.GetRequiredService<RefuelingService>().LogAsync(golf, new(Day.AddDays(20), 30, 45, "EUR", 11_000, true, null), default));
+        token = await OpenAsync();
+        var replace = new ImportCarKinds(Refuelings: new ImportKindChoice(ImportKindMode.ReplaceAll), Tyres: new ImportTyreChoice([]), Media: new ImportMediaChoice(false, false, false, false, false));
+        Assert.Equal(BackupImportRules.ReplaceNotConfirmedKey, (await Assert.ThrowsAsync<DomainException>(() =>
+            AsAsync(here, everyone, sp => sp.GetRequiredService<CarRestoreService>().StartAsync(token, [new(golf, null, Kinds: replace)], default, code)))).Key);
+        run = await AsAsync(here, everyone, sp => sp.GetRequiredService<CarRestoreService>().StartAsync(token, [new(golf, null, Kinds: replace, ConfirmedName: "golf")], default, code));
+        Assert.Equal(ImportRunState.Done, (await FinishedAsync(here, run.Id)).State);
+        var after = await RowsOfAsync(here, golf);
+        Assert.Equal(before["Refuelings"], after["Refuelings"]);
+        Assert.Equal(everyone.Id, Assert.Single(after["Vehicles"].Select(l => Guid.Parse(l.Split(' ')[2]))));
+    }
 }
