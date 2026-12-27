@@ -1,12 +1,12 @@
 ---
 name: dev
-description: Implements a triaged GitHub issue of this repository. Claims it, follows the plan on the issue, works on a new branch off the latest main, runs only the tests the change affects, pushes each finished step to a draft pull request and marks that ready when the work is done. Use when asked to implement, fix, work on or pick up an issue (`/dev 80`), or to continue or restart one that is in progress. Refuses an issue that is not `triaged`.
-argument-hint: "<issue number>"
+description: Implements a triaged GitHub issue of this repository. Claims it, follows the plan on the issue, works on a branch of its own, runs only the tests the change affects, pushes each finished step to a draft pull request and marks that ready when the work is done. Use when asked to implement, fix, work on or pick up an issue (`/dev 80`), or to continue or restart one that is in progress. Refuses an issue that is not `triaged`.
+argument-hint: "<issue number> [base branch]"
 ---
 
 # Implement an issue
 
-The argument is an issue number. The work ends with a pull request that does what the issue's handoff says and is ready to merge. On the way it is pushed step by step, so that it can be seen while it goes on and is never only on this machine.
+The argument is an issue number; what follows may name the branch to start from (step 1). The work ends with a pull request that does what the issue's handoff says and is ready to merge. On the way it is pushed step by step, so that it can be seen while it goes on and is never only on this machine.
 
 ## Throughout
 
@@ -34,30 +34,32 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 - **The machine's limits:** Vitest with `--maxWorkers=4`, one `dotnet test` process at a time.
 - **An app you start by hand** gets data of its own in a scratch folder: database, uploads, photos, backups, exports, keys and settings file (`scripts/test-e2e.sh` shows the variables). Without them, also with `mise run dev:api`, it opens the developer's own database and migrates it.
 
-## 1. The gate, then the claim
+## 1. The gate, the branch, the claim
 
-`gh issue view N --json number,title,state,labels`.
+`gh issue view N --json number,title,state,labels,body,comments` (outside a terminal, `--comments` prints the comments without the issue's own text).
 
 - **Not `triaged`, or closed:** stop at once. Tell the user, offer `/triage N` when it has not been triaged, and do nothing else.
 - **`in progress`:** another agent is on the issue, or was and stopped. Tell the user what you find of its work and how old it is (an open PR that names it, `gh pr list --search "N"`; a branch with a fitting name, `git branch -a`; the latest comments, `gh issue view N --comments`), and ask whether to pick it up, restart it or leave it. When the user's words already say which, go on without asking:
-  - **Pick it up** ("continue #80"): check out its branch, fresh from the remote, read its PR, its commits and the comments on the issue, and carry on from there. It needs no new branch and no new claim; the working tree must be clean all the same.
-  - **Restart it** ("restart #80"): a new branch off the fresh base (step 3). Say on the issue that the work restarted, and why. The old branch and PR stay as they are; close the old PR only when the user says so.
+  - **Pick it up** ("continue #80"): check out its branch, fresh from the remote, read its PR, its commits and the comments on the issue, and carry on from there. It needs no new branch and no new claim, and its base is its PR's; the working tree must be clean all the same.
+  - **Restart it** ("restart #80"): a new branch off the base (step 3). Say on the issue that the work restarted, and why. The old branch and PR stay as they are; close the old PR only when the user says so.
   - **Not clear which of the two** ("take over #80" while a branch with commits exists): ask before you touch anything.
 
-Claim it as soon as the gate passes, before reading or coding, so that no other agent picks it up meanwhile: `gh issue edit N --add-label "in progress"`. The label stays on while the work lasts, also while a question waits, and comes off when the PR is ready (step 8). If you give the work up, take it off and say so on the issue.
+**The branch to start from** (the base) comes from the user's words, otherwise from the issue: its text, or the *Base branch* line of its handoff. A PR's number stands for its branch. When neither names one, or the one named is gone from the remote, ask the user before anything else, the claim included, and together with any question from the gate: the latest `main`, the branch of an open PR that the issue builds on (`gh pr list`), or another they name. Never assume one, not even `main`. When the user's words and the issue differ, the user's words win; say so. An older handoff's *Checked against* only says what was read, not where to start.
+
+Claim it as soon as the gate passes and the branch is settled, before you read on or code, so that no other agent picks it up meanwhile: `gh issue edit N --add-label "in progress"`. The label stays on while the work lasts, also while a question waits, and comes off when the PR is ready (step 8). If you give the work up, take it off and say so on the issue.
 
 ## 2. Read everything
 
-- The issue and every comment: `gh issue view N --json title,body,comments` (outside a terminal, `--comments` prints the comments without the issue's own text). The handoff is the specification: findings, code map, decisions, plan, acceptance criteria, tests, reproduction.
+- The issue and every comment. The handoff is the specification: findings, code map, decisions, plan, acceptance criteria, tests, reproduction.
 - Every linked issue, PR and external page, and the files the handoff names.
-- The code map against the current `main`: the triage may be older than later changes. Note what moved.
+- The code map against the base branch as it is now (`git fetch origin <base>`; the checkout may be on another one): the triage may be older than later changes. Note what moved.
 
 When the plan no longer fits, say so before coding and adjust it, and record the deviation in the PR and in a comment on the issue.
 
-## 3. A new branch off the latest main
+## 3. A new branch off the base
 
 1. The working tree must be clean: `git status -sb` (otherwise see *Ground rules*).
-2. The base is the latest `main`: `git fetch origin main`. When the user names another branch (an open PR's to build on, a release branch), that is the base, freshly fetched, and the PR targets it. Never choose another base on your own.
+2. The base is the branch settled in step 1, fresh from the remote: `git fetch origin <base>`. The PR targets it. When it is another open PR's branch, the last two points of [references/stacked-prs.md](references/stacked-prs.md) hold for yours too.
 3. `git switch --no-track -c fix/<kebab> origin/<base>`, or `feature/<kebab>` for a feature, unless CLAUDE.md or the user names branches differently. Without `--no-track` the branch would follow `origin/<base>`, and a plain `git push` would be refused. Tell the user the base and the commit it starts from.
 4. `mise run install` when the lockfiles changed since the last install.
 

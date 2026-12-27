@@ -1,14 +1,14 @@
 ---
 name: triage
 description: Triages a GitHub issue of this repository without fixing it. Claims the issue, reproduces it, finds the cause, puts every open decision to the user (a UI question with a clickable mockup, a process question with diagrams) and posts a plan on the issue that another agent can implement. Use when asked to triage, analyse or investigate an issue (`/triage 80`, "triage the next untriaged issue"). Never implements the fix.
-argument-hint: "<issue number> | next"
+argument-hint: "<issue number> | next [base branch]"
 ---
 
 # Triage an issue
 
 A triage ends with a comment on the issue, the handoff: what happens, why, and a plan that anyone, human or agent, can build from without working it out again. Everything you learn goes there: `dev` starts from the issue alone, and refuses one that is not `triaged`.
 
-The argument is an issue number, or `next`: the oldest open issue with neither `triaged` nor `triaging` (`gh issue list --search "-label:triaged -label:triaging sort:created-asc" --limit 1`). Say which one you picked and why.
+The argument is an issue number, or `next`: the oldest open issue with neither `triaged` nor `triaging` (`gh issue list --search "-label:triaged -label:triaging sort:created-asc" --limit 1`). Say which one you picked and why. What follows may name the branch to start from (step 1).
 
 ## Throughout
 
@@ -41,27 +41,29 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 - **An app you start by hand** gets data of its own in a scratch folder: database, uploads, photos, backups, exports, keys and settings file (`scripts/test-e2e.sh` shows the variables). Without them, also with `mise run dev:api`, it opens the developer's own database and migrates it.
 - **Facts over guesses.** A claim without a file:line reference or a reproduction is marked as such.
 
-## 1. The gate, then the claim
+## 1. The gate, the branch, the claim
 
-`gh issue view N --json number,title,state,labels`.
+`gh issue view N --json number,title,state,labels,body,comments` (outside a terminal, `--comments` prints the comments without the issue's own text).
 
 - **Closed:** stop at once. Tell the user, and do nothing else.
 - **`triaging`:** another agent is on the issue, or was and stopped. Tell the user what you find of its work and how old it is (the latest comments, `gh issue view N --comments`), and ask whether to take it over or leave it.
-- **`triaged`,** with or without `in progress`: it has a handoff already, and `dev` may be building from it. Tell the user, and ask whether to check the handoff against the latest `main`, to triage the issue again, or to leave it. A check needs no claim: it leaves the labels alone and ends with a short comment (what moved, what still holds).
+- **`triaged`,** with or without `in progress`: it has a handoff already, and `dev` may be building from it. Tell the user, and ask whether to check the handoff against its base branch as it is now, to triage the issue again, or to leave it. A check needs no claim: it leaves the labels alone and ends with a short comment (what moved, what still holds).
 
 When the user's words already say which ("take over #80", "has #80 drifted since its triage?"), go on without asking.
 
-Claim it as soon as the gate passes, before any analysis, so that no other agent starts on it meanwhile: `gh issue edit N --add-label triaging` (with `--remove-label triaged` on a new triage, or `dev` could start from the old handoff). The label stays on while a question waits, and comes off when `triaged` goes on (step 8). If you give the triage up, take it off and say so on the issue.
+**The branch to start from** (the base) comes from the user's words, otherwise from the issue: its text, or the *Base branch* line of its handoff. A PR's number stands for its branch. When neither names one, or the one named is gone from the remote, ask the user before anything else, the claim included, and together with any question from the gate: the latest `main`, the branch of an open PR that the issue builds on (`gh pr list`), or another they name. Never assume one, not even `main`. When the user's words and the issue differ, the user's words win; say so. An older handoff's *Checked against* only says what was read, not where to start.
+
+Claim it as soon as the gate passes and the branch is settled, before any analysis, so that no other agent starts on it meanwhile: `gh issue edit N --add-label triaging` (with `--remove-label triaged` on a new triage, or `dev` could start from the old handoff). The label stays on while a question waits, and comes off when `triaged` goes on (step 8). If you give the triage up, take it off and say so on the issue.
 
 ## 2. Read everything
 
-`gh issue view N --json number,title,state,labels,body,comments` (outside a terminal, `--comments` prints the comments without the issue's own text). Follow every linked issue, PR and external page, and read the files it names. Restate the problem in one paragraph before you turn to the code.
+The issue with every comment, every linked issue, PR and external page, and the files it names. Restate the problem in one paragraph before you turn to the code.
 
 When another open issue describes the same problem, go on with the one that has the better discussion: claim that one too (step 1 holds for it as well), and its handoff carries what only the other one says.
 
 ## 3. Find the code
 
-Map where the behaviour lives (file:line). What counts is the latest `main`, and the checkout is often on another branch: `git fetch origin main`, then `git diff HEAD origin/main -- <files>` shows whether the files you read differ there. Check CLAUDE.md and the `.claude/rules/` file of each area for its rules and conventions.
+Map where the behaviour lives (file:line). What counts is the base branch as it is on the remote now, and the checkout is often on another one: `git fetch origin <base>`, then `git diff HEAD origin/<base> -- <files>` shows whether the files you read differ there. Check CLAUDE.md and the `.claude/rules/` file of each area for its rules and conventions.
 
 ## 4. Reproduce it
 
@@ -83,14 +85,14 @@ A separate bug found on the way is not fixed here. File it first, with what you 
 
 The handoff is a comment on the issue (`gh issue comment N --body-file <file>`). After a new triage its first line says that it replaces the earlier one. It holds, in this order:
 
-1. the problem in one paragraph;
-2. the verified facts, in a table when there are several cases;
-3. the code map;
-4. the decisions: each question, its options, and what the user chose, in their words where they added any. Say that it was the user's choice: `dev` follows it and never reopens it. The settled UI and the settled process belong here, written so that the page is not needed, with its link for reference ([what each holds](references/mockups-and-diagrams.md#what-to-write-down));
-5. the plan with its acceptance criteria, and the tests;
-6. how to reproduce it: commands and scripts verbatim, in a `<details>` block when long;
-7. the pitfalls you hit, and related issues;
-8. the commit of `main` it was checked against (`git rev-parse --short origin/main`).
+1. **Base branch:** its name and the commit it was checked at (`git rev-parse --short origin/<base>`), what has to be merged first, and how many PRs when it is not one;
+2. the problem in one paragraph;
+3. the verified facts, in a table when there are several cases;
+4. the code map;
+5. the decisions: each question, its options, and what the user chose, in their words where they added any. Say that it was the user's choice: `dev` follows it and never reopens it. The settled UI and the settled process belong here, written so that the page is not needed, with its link for reference ([what each holds](references/mockups-and-diagrams.md#what-to-write-down));
+6. the plan with its acceptance criteria, and the tests;
+7. how to reproduce it: commands and scripts verbatim, in a `<details>` block when long;
+8. the pitfalls you hit, and related issues.
 
 ## 8. Labels and other issues
 
@@ -99,7 +101,7 @@ The handoff is a comment on the issue (`gh issue comment N --body-file <file>`).
 
 ## 9. Report
 
-In chat, briefly: the cause, the decisions the user took, the plan, the link to the comment, and that no code was changed.
+In chat, briefly: the base branch, the cause, the decisions the user took, the plan, the link to the comment, and that no code was changed.
 
 ## Tools in any agent
 
