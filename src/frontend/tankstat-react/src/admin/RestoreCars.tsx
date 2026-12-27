@@ -1,3 +1,4 @@
+import { NetworkStatus } from '@apollo/client'
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react'
 import Button from '@mui/material/Button'
 import Card from '@mui/material/Card'
@@ -94,6 +95,12 @@ const toInput = (choices: Record<string, Choice>, names: Record<string, string> 
     }))
 
 /**
+ * Whether a query's first answer (for its variables) is still awaited. One asked again, as every active query is once the connection is
+ * back, keeps the step as it is: a spinner in its place would empty what was typed in it.
+ */
+const firstAnswer = (status: NetworkStatus) => status === NetworkStatus.loading || status === NetworkStatus.setVariables
+
+/**
  * *Backups › Restore cars* (#340): an administrator puts chosen cars of a restore point back as they were, under their own ids, to their
  * owners. Key (skipped for a plain backup), Cars, Review, Done; the run and its report are the import's (#337), worded for a restore. The
  * restore point comes by `?file=`; its run's report, from the notification, by `?run=`. The page's import pieces run in the restore's
@@ -118,7 +125,7 @@ export function RestoreCarsPage({ pollMs = RUN_POLL_MS, openingPollMs = OPENING_
   // A run of the administrator's that goes or waits when the page opens, or the one its notification names, is shown first.
   const kept = asked !== null ? byId.data?.importRun : mine.data?.myRestoreRun
   const found = run ?? (left ? undefined : kept && (asked !== null || active(kept)) ? kept : undefined)
-  const waiting = (asked !== null ? byId.loading : mine.loading) && !run
+  const waiting = firstAnswer((asked !== null ? byId : mine).networkStatus) && !run
   const backupOf = status?.file?.createdAt ?? found?.backupOf
   const title = backupOf ? t('restore.title', { date: date(backupOf.slice(0, 10)) }) : t('restore.pageTitle')
   usePageTitle(title)
@@ -247,7 +254,7 @@ function KeyStep({
   // With sign-in off the code opens it: asked beside the key, so whether there is one is asked first (its opening says so if this fails).
   const asksCode = signInOff === true && !status
   const details = useQuery(BackupDetailsDocument, { variables: { file }, fetchPolicy: 'network-only', skip: !asksCode })
-  const asksKey = status ? status.state === 'NEEDS_KEY' : asksCode && details.data?.backupDetails.encrypted === true
+  const asksKey = status ? status.state === 'NEEDS_KEY' : asksCode && (details.data ?? details.previousData)?.backupDetails.encrypted === true
 
   /** Asks until the server is done opening. */
   async function opened(first: BackupImportFieldsFragment) {
@@ -324,7 +331,7 @@ function KeyStep({
   }
 
   const refusal = status?.state === 'ENDED' && status.refusal ? new ApiError(status.refusal.key, (status.refusal.args ?? {}) as Record<string, unknown>, '', 400) : undefined
-  if (asksCode && details.loading) return <Loading />
+  if (asksCode && firstAnswer(details.networkStatus)) return <Loading />
   return (
     <Stack sx={{ gap: 2, alignItems: 'flex-start' }}>
       {(busy || status?.state === 'OPENING') && (

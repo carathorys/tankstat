@@ -1,4 +1,6 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import type { ApolloClient } from '@apollo/client'
+import { useApolloClient } from '@apollo/client/react'
+import { act, cleanup, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { HttpResponse } from 'msw'
 import { afterAll, afterEach, beforeAll, expect, it } from 'vitest'
@@ -353,6 +355,33 @@ it('with sign-in off an encrypted restore point takes the code and the key at on
   await screen.findByRole('region', { name: /^Polo/ })
   expect(calls.opens).toHaveLength(1)
   expect(calls.keys.map((k) => k.passphrase)).toEqual(['wrong', 'right'])
+})
+
+it('what is typed at the key step stays when the queries are asked again, as after a lost connection', async () => {
+  setup({ signInOff: { encrypted: true }, opened: file('NEEDS_KEY') })
+  cleanup() // the same servers, rendered with the client at hand
+  let client!: ApolloClient
+  const WithClient = () => {
+    client = useApolloClient()
+    return null
+  }
+  renderWithApollo(
+    <>
+      <WithClient />
+      <RestoreCarsPage pollMs={5} openingPollMs={5} />
+    </>,
+    '/admin/backups/restore?file=tankstat-backup-20261103T081500Z.zip',
+  )
+  const ui = userEvent.setup()
+  await ui.type(await screen.findByRole('textbox', { name: 'Setup code' }), 'ABCD-EFGH-JKLM')
+  await ui.type(screen.getByLabelText(/^Passphrase/, { selector: 'input[type="password"]' }), 'right')
+
+  await act(async () => {
+    await client.refetchQueries({ include: 'active' })
+  })
+
+  expect(screen.getByRole('textbox', { name: 'Setup code' })).toHaveValue('ABCD-EFGH-JKLM')
+  expect(screen.getByLabelText(/^Passphrase/, { selector: 'input[type="password"]' })).toHaveValue('right')
 })
 
 it("an everyone's car still here says its owner stays, and the owner filter names the cars without one", async () => {
