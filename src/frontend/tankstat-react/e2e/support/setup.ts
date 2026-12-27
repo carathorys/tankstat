@@ -18,13 +18,13 @@ export function waitingServer(kind: 'fresh' | 'restore' | 'reopened'): WaitingSe
 /**
  * The server this size's import-from-a-backup tests have to themselves (sign-in off), and the backup file they import from:
  * scripts/test-e2e.sh starts one per size and writes the file (`E2E_IMPORT`). A run of an import holds SQLite's one lock to write, so on
- * the shared server every other test's saves would wait for it.
+ * the shared server every other test's saves would wait for it. `code`: what a restore asks for with sign-in off, from its log (#349).
  */
-export function importServer(): { url: string; backup: string } {
-  const all = JSON.parse(process.env.E2E_IMPORT ?? '{}') as Record<string, { url: string }> & { backup?: string }
+export function importServer(): { url: string; backup: string; code: string } {
+  const all = JSON.parse(process.env.E2E_IMPORT ?? '{}') as Record<string, { url: string; code: string }> & { backup?: string }
   const server = all[test.info().project.name]
   if (!server || typeof all.backup !== 'string') throw new Error('No import server in E2E_IMPORT: scripts/test-e2e.sh starts them.')
-  return { url: server.url, backup: all.backup }
+  return { url: server.url, backup: all.backup, code: server.code }
 }
 
 /**
