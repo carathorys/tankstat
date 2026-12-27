@@ -47,7 +47,7 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 
 - **Closed:** stop at once. Tell the user, and do nothing else.
 - **`triaging`:** another agent is on the issue, or was and stopped. Tell the user what you find of its work and how old it is (the latest comments, `gh issue view N --comments`), and ask whether to take it over or leave it.
-- **`triaged`,** with or without `in progress`: it has a handoff already, and `dev` may be building from it. Tell the user, and ask whether to check the handoff against the latest `main`, to triage the issue again, or to leave it. A check ends with a short comment (what moved, what still holds) and leaves the labels alone; a new triage takes `triaged` off with the claim.
+- **`triaged`,** with or without `in progress`: it has a handoff already, and `dev` may be building from it. Tell the user, and ask whether to check the handoff against the latest `main`, to triage the issue again, or to leave it. A check needs no claim: it leaves the labels alone and ends with a short comment (what moved, what still holds). A new triage takes `triaged` off with the claim.
 
 When the user's words already say which ("take over #80", "has #80 drifted since its triage?"), go on without asking.
 

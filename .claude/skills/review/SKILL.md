@@ -39,7 +39,7 @@ Ask so that the question stands on its own, since the user may see only the dial
 
 ### The advisor
 
-Ask it on such a question, as above. Each call sends it the whole session, so what is settled already needs none. Make the work durable first (files written, a commit when one is due).
+Ask it on the questions above. Each call sends it the whole session, so what is settled already needs none. Make the work durable first (files written, a commit when one is due).
 
 Weigh its advice. When it contradicts what you found (in the code, a test, an issue), say so in a further call instead of switching silently. Without an advisor, or when it fails, tell the user once and go on with your own judgement; what is the user's to decide still goes to the user.
 
@@ -61,7 +61,7 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 - **`reviewed`:** it has been reviewed. Tell the user and stop, unless they asked for a new review explicitly ("review #99 again"). New commits after a review do not take the label off.
 - **A draft** (`isDraft`, usually labelled `WIP`) is not finished: tell the user that it is still a draft, then go on.
 - **From a fork, with `--fix`** (`isCrossRepository`): its branch is not ours to push to. Ask whether to review it without `--fix`.
-- **Dependabot's** (`author.login` is `app/dependabot`): tell the user, then go on. With `--fix` the fixes go to its branch like any other's; say in the report that Dependabot no longer rebases it by itself.
+- **Dependabot's** (`author.login` is `app/dependabot`): tell the user, then go on. With `--fix` the fixes go to its branch like any other's; once something was pushed there, say in the report that Dependabot no longer rebases it by itself.
 
 Claim it as soon as the gate passes, before reading the PR, so that no other agent picks it up meanwhile: `gh pr edit N --add-label reviewing` (with `--remove-label reviewed` on a new review). The label stays on while a question waits, and comes off when `reviewed` goes on (step 6). If you give the review up, take it off and tell the user, with `--comment` or `--summarize` on the PR as well.
 
@@ -96,7 +96,7 @@ Without `--fix`, never change the PR's code: no commits, no pushes. Applying the
 1. The working tree must be clean: `git status -sb` (otherwise see *Ground rules*).
 2. `git fetch origin <headRefName>`, and check that `origin/<headRefName>` is the head you noted. If it moved, the review is of the new head: say so, and note that one.
 3. `git switch <headRefName>`, then `git merge --ff-only origin/<headRefName>`. When the local branch has commits the remote lacks, or cannot be fast-forwarded, stop and ask the user. `mise run install` when the lockfiles changed since the last install.
-4. When the PR conflicts with its base, solve that before the review, so that the review sees the code as it will be merged: `git fetch origin <baseRefName>`, `git merge origin/<baseRefName>`, both sides' intent kept (a decision between them is the user's), the tests the conflicting files affect, then commit the merge and push. A branch that is only behind stays as it is.
+4. When the PR conflicts with its base, solve that before the review, so that the review sees the code as it will be merged: `git fetch origin <baseRefName>`, `git merge origin/<baseRefName>`, both sides' intent kept (a decision between them is the user's), the tests the conflicting files affect, then commit the merge and push. A test that fails because of the PR itself, and not of the merge, does not hold the merge back: it is fixed like a finding (point 5). A branch that is only behind stays as it is.
 5. `code-review` (step 3) fixes its findings in the working tree, but skips one whose fix would change intended behaviour or reach well outside the diff. Whether you fix such a finding or leave it, with the reason, is a question of the review (*Questions and decisions*). What is left counts in the verdict. A check that is red because of the PR is fixed like a finding, also when `code-review` does not name it.
 6. Run only the tests the fixes affect: the changed test files and those that cover the code touched, plus typecheck and lint for TypeScript and a build for C#; nothing when only Markdown changed, except what `OpenAiCompatiblePromptTests` pins in `docs/photo-reading.md`. CI runs the full check on the push. Red means fix it or take the change back: failing tests are not committed.
 7. Logical commits in the repository's style with its trailers. Stage files by name and look at what is staged; no `git add -A`.
