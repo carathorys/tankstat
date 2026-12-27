@@ -162,6 +162,92 @@ jobs:
             test-logs
           retention-days: 7
 
+  # The provider tests on real servers: the rows of the Infrastructure unit tests named after PostgreSQL or SQL Server, a new theory over
+  # the provider included (SQLite's rows run in the backend job). About five minutes, nearly all of it the databases' work.
+  providers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: Tankstat_Test1!
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+      # A password that breaks its complexity rule makes the container exit. -C trusts the server's own certificate.
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2022-latest
+        env:
+          ACCEPT_EULA: "Y"
+          MSSQL_SA_PASSWORD: Tankstat_Test1!
+        ports:
+          - 1433:1433
+        options: >-
+          --health-cmd "/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P $MSSQL_SA_PASSWORD -C -Q 'SELECT 1' -b -o /dev/null"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-start-period 60s
+          --health-retries 10
+    # Throwaway servers that live as long as the job, so their password is no secret. {db} is the name of the database a test makes and drops.
+    env:
+      TANKSTAT_TEST_POSTGRESQL: Host=localhost;Port=5432;Database={db};Username=postgres;Password=Tankstat_Test1!
+      TANKSTAT_TEST_SQLSERVER: Server=localhost,1433;Database={db};User Id=sa;Password=Tankstat_Test1!;TrustServerCertificate=True;Encrypt=False
+      # Without its server a provider's test passes with a line saying so; for these it fails (ProviderServers.cs).
+      TANKSTAT_TEST_REQUIRE: PostgreSql,SqlServer
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: jdx/mise-action@v5
+        with:
+          install_args: dotnet
+          cache: true
+
+      - uses: actions/cache@v6
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj') }}
+          restore-keys: nuget-${{ runner.os }}-
+
+      - run: dotnet build tests/backend/Tankstat.Infrastructure.UnitTests
+
+      - name: Provider tests (PostgreSQL, SQL Server)
+        run: >-
+          dotnet test tests/backend/Tankstat.Infrastructure.UnitTests --no-build
+          --filter "DisplayName~PostgreSql|DisplayName~SqlServer"
+          --settings coverlet.runsettings --collect:"XPlat Code Coverage"
+          --logger "trx;LogFileName=providers.trx" --results-directory test-results
+
+      # A filter that matches nothing passes (exit 0), so the rows are counted. Only the server tests name the provider as a string (in
+      # quotes); the tests that only build a provider's SQL name it as an enum value and do not count.
+      - name: Both providers' tests ran
+        run: |
+          for provider in PostgreSql SqlServer; do
+            count=$(grep -o "<UnitTestResult [^>]*provider: &quot;$provider&quot;[^>]*outcome=\"Passed\"" test-results/providers.trx | wc -l)
+            echo "$provider: $count passed"
+            [ "$count" -gt 0 ] || { echo "::error::no $provider test ran"; exit 1; }
+          done
+
+      - name: Upload the provider tests' coverage
+        uses: codecov/codecov-action@v7
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          directory: test-results
+          flags: providers
+          fail_ci_if_error: false
+
+      - name: Upload test results
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: providers-test-results
+          path: test-results
+          retention-days: 7
+
   # Runs the real app as a process: once per authentication mode (startup smoke tests), and the black-box GraphQL
   # contract tests against a freshly started server. Slower, so it runs next to the others rather than after them.
   smoke:

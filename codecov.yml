@@ -11,12 +11,16 @@ coverage:
       default:
         target: 80%
 
-# One report per side, uploaded by the matching CI job; carried forward when a run only touches the other one.
+# One report per flag, uploaded by the matching CI job; carried forward when a run only touches the other one.
 flags:
   frontend:
     paths: [src/frontend/]
     carryforward: true
   backend:
+    paths: [src/backend/]
+    carryforward: true
+  # The same code, run against PostgreSQL and SQL Server.
+  providers:
     paths: [src/backend/]
     carryforward: true
 
