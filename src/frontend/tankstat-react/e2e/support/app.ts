@@ -138,6 +138,16 @@ export async function openVehicle(page: Page, vehicleId: string, tab?: string) {
   await pageLoaded(page)
 }
 
+/**
+ * A row of the tyre log by what it shows (#346: a row is named by its text): the day, what was done, the set with its tyres ("Michelin
+ * Primacy 4 · S3, S4"), each part held apart by a hidden comma, which a browser and jsdom may or may not put a space before. Any day
+ * without one; the amount, the reading and the note after them are the test's to check.
+ */
+export function tyreLogRow(kind: string, set?: string | null, day?: string) {
+  const text = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  return new RegExp(`^${day ? text(day) : '[^,]+, \\d{4}'} ?, ${text(kind)}${set ? ` ?, ${text(set)}` : ''}(?= ?,|$)`)
+}
+
 /** A small PNG picture drawn by the page's own canvas, for an upload (`setInputFiles`, or a file chooser). */
 export async function picture(page: Page, name = 'picture.png') {
   const dataUrl = await page.evaluate(() => {

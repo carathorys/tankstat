@@ -1,7 +1,7 @@
 import Box from '@mui/material/Box'
 import ButtonBase from '@mui/material/ButtonBase'
 import Typography from '@mui/material/Typography'
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useCornerWords, type ExactCorner } from './singleTyres.ts'
 
@@ -43,7 +43,11 @@ export function CarPicture({ cells, dim = false }: { cells: Partial<Record<Exact
   )
 }
 
-/** A tyre at a corner of the car picture: a button with its label and lines under it, named in full for a screen reader. */
+/**
+ * A tyre at a corner of the car picture: a button with its label and lines under it, named in full for a screen reader. The name holds what
+ * is shown, in the order shown (Label in Name, #346); the spaces between the parts are not drawn (a flex box), but without them the shown
+ * words run together ("S1Front left") and no name holds them.
+ */
 export function TyreButton({
   corner, label, lines, name, pressed, onClick,
 }: {
@@ -73,9 +77,12 @@ export function TyreButton({
         {label}
       </Typography>
       {lines.map((line, n) => (
-        <Typography key={n} component="span" variant="caption" sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
-          {line}
-        </Typography>
+        <Fragment key={n}>
+          {' '}
+          <Typography component="span" variant="caption" sx={{ color: 'text.secondary', fontVariantNumeric: 'tabular-nums', overflowWrap: 'anywhere' }}>
+            {line}
+          </Typography>
+        </Fragment>
       ))}
     </ButtonBase>
   )

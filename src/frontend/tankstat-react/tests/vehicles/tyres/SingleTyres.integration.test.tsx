@@ -2,13 +2,14 @@ import { act, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import App from '../../../src/App.tsx'
+import { i18n } from '../../../src/i18n/index.ts'
 import { answered, server } from '../../support/server.ts'
 import { connectivity } from '../../../src/offline/connectivity.ts'
 import { outbox } from '../../../src/offline/outbox.ts'
 import { fakeExpenseBackend, fakeVehicle, healthHandler, renderWithApollo, sessionHandler, stubViewport } from '../../support/mocks.tsx'
 import { UUID } from '../../support/ids.ts'
 import { findDateField, typeDate } from '../../support/dates.ts'
-import { brokenUpSummer, fakeTyres, tyreSummer, tyreWinter, type FakeTyreEntry, type FakeTyreSet } from '../../support/tyres.ts'
+import { brokenUpSummer, fakeTyres, tyreSummer, tyreWinter, type FakeTyreEntry, type FakeTyreSet, tyreLogRow } from '../../support/tyres.ts'
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
 afterEach(() => {
@@ -116,11 +117,11 @@ it('swaps a broken-up set on: the same corners as last time at first, two tyres 
   expect(within(where).getByRole('radio', { name: 'Same as last time' })).toBeChecked()
   expect(within(where).getByRole('status')).toHaveTextContent('Tap two tyres to exchange them.')
 
-  await ui.click(within(where).getByRole('button', { name: 'Front left: Tyre S1' }))
+  await ui.click(within(where).getByRole('button', { name: 'S1, front left tyre' }))
   expect(within(where).getByRole('status')).toHaveTextContent('Tyre S1 is picked. Tap the tyre it changes places with.')
-  await ui.click(within(where).getByRole('button', { name: 'Rear left: Tyre S3' }))
+  await ui.click(within(where).getByRole('button', { name: 'S3, rear left tyre' }))
   expect(within(where).getByRole('radio', { name: 'Your own' })).toBeChecked()
-  expect(within(where).getByRole('button', { name: 'Rear left: Tyre S1' })).toBeInTheDocument()
+  expect(within(where).getByRole('button', { name: 'S1, rear left tyre' })).toBeInTheDocument()
   await ui.click(within(dialog).getByRole('button', { name: 'Swap tyres' }))
 
   await waitFor(() => expect(state.calls.SwapTyres).toHaveLength(1))
@@ -150,13 +151,13 @@ it('changes a broken-up set\'s positions front to rear at first, and puts a tyre
   const dialog = await screen.findByRole('dialog', { name: 'Change positions' })
   const where = within(dialog).getByRole('group', { name: 'Where each tyre goes' })
   expect(within(where).getByRole('radio', { name: 'Front ↔ rear, same side' })).toBeChecked()
-  expect(within(where).getByRole('button', { name: 'Rear left: Tyre S1' })).toBeInTheDocument()
+  expect(within(where).getByRole('button', { name: 'S1, rear left tyre' })).toBeInTheDocument()
 
   // S4 has no corner: tapped, then the empty corner (front right, S2 at the rear now) takes it.
   await ui.click(within(where).getByRole('button', { name: 'Tyre S4, corner not recorded' }))
   expect(within(where).getByRole('status')).toHaveTextContent('Tyre S4 is picked. Tap an empty corner, or the tyre it changes places with.')
-  await ui.click(within(where).getByRole('button', { name: 'Put S4 at front right' }))
-  expect(within(where).getByRole('button', { name: 'Front right: Tyre S4' })).toBeInTheDocument()
+  await ui.click(within(where).getByRole('button', { name: 'Put S4 here: front right' }))
+  expect(within(where).getByRole('button', { name: 'S4, front right tyre' })).toBeInTheDocument()
   expect(within(where).getByRole('radio', { name: 'Your own' })).toBeChecked()
   await ui.click(within(dialog).getByRole('button', { name: 'Save positions' }))
 
@@ -202,9 +203,9 @@ it('adds an entry for two tyres of a whole set: tapped on the car picture, the s
   expect(await within(dialog).findByText('Tap the tyres it is for.')).toBeInTheDocument()
   expect(state.calls.AddTyreEntry).toBeUndefined()
 
-  await ui.click(within(dialog).getByRole('button', { name: 'The rear left tyre' }))
-  await ui.click(within(dialog).getByRole('button', { name: 'The rear right tyre' }))
-  expect(within(dialog).getByRole('button', { name: 'The rear left tyre' })).toHaveAttribute('aria-pressed', 'true')
+  await ui.click(within(dialog).getByRole('button', { name: 'S3, rear left tyre' }))
+  await ui.click(within(dialog).getByRole('button', { name: 'S4, rear right tyre' }))
+  expect(within(dialog).getByRole('button', { name: 'S3, rear left tyre' })).toHaveAttribute('aria-pressed', 'true')
   expect(within(dialog).getByText(/For several tyres it is one expense, counted once\./)).toBeInTheDocument()
   await ui.type(within(dialog).getByRole('textbox', { name: 'Paid' }), '13000')
   await ui.click(within(dialog).getByRole('button', { name: 'Save' }))
@@ -225,8 +226,8 @@ it('adds an entry for two tyres of a whole set: tapped on the car picture, the s
 it('shows lines made together as one row, and its edit changes every tyre ticked under Also change it for', async () => {
   const { ui, state } = setup([brokenUpSummer(), tyreWinter], flat())
 
-  const row = await screen.findByRole('button', { name: /^Puncture repaired, Michelin Primacy 4 · S3, S4, Sep 20, 2026, HUF/ })
-  expect(screen.getAllByRole('button', { name: /^Puncture repaired/ })).toHaveLength(1) // one row, the amount once
+  const row = await screen.findByRole('button', { name: /^Sep 20, 2026 ?, Puncture repaired ?, Michelin Primacy 4 · S3, S4 ?, HUF/ })
+  expect(screen.getAllByRole('button', { name: tyreLogRow('Puncture repaired') })).toHaveLength(1) // one row, the amount once
   await ui.click(row)
   const dialog = await screen.findByRole('dialog', { name: 'Edit entry' })
   expect(within(dialog).getByRole('checkbox', { name: 'Tyre S4' })).toBeChecked()
@@ -316,7 +317,7 @@ it('a day of its own for one tyre of a shared amount sends no amount: it parts f
 
 it('a row’s bin offline keeps a change per line, and Undo takes every one of them back', async () => {
   const { ui, state } = setup([brokenUpSummer(), tyreWinter], flat())
-  await screen.findByRole('button', { name: /^Puncture repaired, Michelin Primacy 4 · S3, S4,/ })
+  await screen.findByRole('button', { name: tyreLogRow('Puncture repaired', 'Michelin Primacy 4 · S3, S4') })
   await answered()
   act(() => connectivity.failed())
 
@@ -343,8 +344,8 @@ it('replaces two tyres from the set’s History: a new tyre each with the next l
   expect(await within(dialog).findByText('Tap the tyres to replace.')).toBeInTheDocument()
   expect(state.calls.ReplaceTyres).toBeUndefined()
 
-  await ui.click(within(dialog).getByRole('button', { name: 'Tyre S1, front left' }))
-  await ui.click(within(dialog).getByRole('button', { name: 'Tyre S2, front right' }))
+  await ui.click(within(dialog).getByRole('button', { name: 'S1, front left tyre' }))
+  await ui.click(within(dialog).getByRole('button', { name: 'S2, front right tyre' }))
   expect(within(dialog).getByRole('group', { name: 'New tyre S5, for S1' })).toBeInTheDocument()
   const second = within(dialog).getByRole('group', { name: 'New tyre S6, for S2' })
   const made = within(second).getByRole('textbox', { name: 'Made' })
@@ -375,14 +376,14 @@ it('replaces one tyre from its own dialog, picked at first; a retired tyre is a 
   const tyre = await screen.findByRole('dialog', { name: 'Tyre S3' })
   await ui.click(within(tyre).getByRole('button', { name: 'Replace this tyre' }))
   const dialog = await screen.findByRole('dialog', { name: 'Replace this tyre' })
-  expect(within(dialog).getByRole('button', { name: 'Tyre S3, rear left' })).toHaveAttribute('aria-pressed', 'true')
+  expect(within(dialog).getByRole('button', { name: 'S3, rear left tyre' })).toHaveAttribute('aria-pressed', 'true')
   await ui.click(within(dialog).getByRole('button', { name: 'Replace' }))
   await waitFor(() => expect(state.calls.ReplaceTyres).toHaveLength(1))
   expect(state.calls.ReplaceTyres[0].input).toMatchObject({ why: 'DAMAGED', tyres: [{ tyreId: 't3', label: 'S5' }] })
   expect(state.calls.ReplaceTyres[0].input).not.toHaveProperty('price')
   await ui.click(within(tyre).getByRole('button', { name: 'Close' }))
 
-  await ui.click(screen.getByRole('button', { name: /^Tyre S0, Michelin Primacy 4, retired on Oct 1, 2026: Damaged/ }))
+  await ui.click(screen.getByRole('button', { name: /^Retired tyre S0, Michelin Primacy 4 · Damaged, Oct 1, 2026$/ }))
   const retired = await screen.findByRole('dialog', { name: 'Tyre S0' })
   expect(within(retired).getByText(/^Retired on Oct 1, 2026: Damaged/)).toBeInTheDocument()
   expect(within(retired).queryByRole('button', { name: 'Replace this tyre' })).not.toBeInTheDocument()
@@ -408,9 +409,9 @@ it('a swap dated back goes by the corners before that day, as the server does, n
   await ui.click(within(await screen.findByRole('article', { name: 'Michelin Primacy 4' })).getByRole('button', { name: 'Swap to this set' }))
   const dialog = await screen.findByRole('dialog', { name: 'Swap tyres' })
   const where = within(dialog).getByRole('group', { name: 'Where each tyre goes' })
-  expect(within(where).getByRole('button', { name: 'Rear left: Tyre S1' })).toBeInTheDocument() // today: the latest corners
+  expect(within(where).getByRole('button', { name: 'S1, rear left tyre' })).toBeInTheDocument() // today: the latest corners
   await typeDate(ui, await findDateField(/^Day/, dialog), '2026-07-01')
-  expect(await within(where).findByRole('button', { name: 'Front left: Tyre S1' })).toBeInTheDocument() // 1 Jul: the corners before it
+  expect(await within(where).findByRole('button', { name: 'S1, front left tyre' })).toBeInTheDocument() // 1 Jul: the corners before it
   await ui.click(within(dialog).getByRole('button', { name: 'Swap tyres' }))
 
   await waitFor(() => expect(state.calls.SwapTyres).toHaveLength(1))
@@ -423,10 +424,53 @@ it('on a whole set, a new tyre’s suggested label leaves out the labels typed f
   await ui.click(within(await screen.findByRole('article', { name: 'Michelin Primacy 4' })).getByRole('button', { name: 'History' }))
   await ui.click(within(await screen.findByRole('dialog', { name: 'Michelin Primacy 4' })).getByRole('button', { name: 'Replace tyres' }))
   const dialog = await screen.findByRole('dialog', { name: 'Replace tyres' })
-  await ui.click(within(dialog).getByRole('button', { name: 'The front left tyre' }))
+  await ui.click(within(dialog).getByRole('button', { name: 'S1, front left tyre' }))
   expect(within(dialog).getByRole('group', { name: 'New tyre S5, for S1' })).toBeInTheDocument()
   const label = within(dialog).getByRole('textbox', { name: 'Label, front left' })
   await ui.clear(label)
   await ui.type(label, 'S5')
   expect(within(dialog).getByRole('group', { name: 'New tyre S1, for S5' })).toBeInTheDocument() // S1 is free now; S5 is the break-up's
+})
+
+// Label in Name (#346, WCAG 2.5.3): a button's name holds the words it shows, in the order shown. The real browser's axe judges it
+// (e2e/axe.e2e.ts); these pin the names.
+it('names a corner, a retired tyre and a picker by what they show, in English and in Hungarian (#346)', async () => {
+  const set = brokenUpSummer()
+  const named: FakeTyreSet = {
+    ...set,
+    tyres: [
+      ...set.tyres!.map((x) => (x.id === 't1' ? { ...x, name: 'Pirelli P Zero' } : x)),
+      { id: 't0', label: 'S0', distance: 12_000, isRetired: true, retiredWhy: 'DAMAGED', places: [{ id: 'p0', installationId: 'r1', from: '2026-03-28', until: '2026-10-01', corner: 'REAR_LEFT' }] },
+    ],
+  }
+  const { ui } = setup([named, tyreWinter])
+
+  const corner = await screen.findByRole('button', { name: /^Front left: tyre S1, Pirelli P Zero, ≈ 40,600 km, / })
+  expect(corner).toHaveTextContent(/^S1 Pirelli P Zero ≈ 40,600 km /) // the parts apart, not "S1Pirelli"
+  expect(screen.getByRole('button', { name: /^Front right: tyre S2, ≈ 40,600 km, / })).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Retired tyre S0, Michelin Primacy 4 · Damaged, Oct 1, 2026' })).toHaveTextContent('S0 Michelin Primacy 4 · Damaged, Oct 1, 2026')
+
+  await act(async () => { await i18n.changeLanguage('hu') })
+  try {
+    expect(await screen.findByRole('button', { name: /^Bal első gumi: S1, Pirelli P Zero, ≈ / })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Jobb első gumi: S2, ≈ / })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /^Kivont gumi: S0, Michelin Primacy 4 · sérült, 2026\. okt\. 1\.$/ })).toBeInTheDocument()
+    await ui.click(screen.getByRole('button', { name: 'Bejegyzés hozzáadása' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Bejegyzés hozzáadása' })
+    await ui.click(within(dialog).getByRole('checkbox', { name: 'Az egész szettre' }))
+    expect(within(dialog).getByRole('button', { name: 'S1, bal első gumi' })).toHaveTextContent('S1 Bal első')
+  } finally {
+    await act(async () => { await i18n.changeLanguage('en') })
+  }
+})
+
+it('a whole set’s corner whose label is emptied shows its corner once, and is named by it (#346)', async () => {
+  const { ui } = setup([tyreSummer, tyreWinter])
+
+  await ui.click(await screen.findByRole('button', { name: 'Add entry' }))
+  const dialog = await screen.findByRole('dialog', { name: 'Add entry' })
+  await ui.click(within(dialog).getByRole('checkbox', { name: 'The whole set' }))
+  expect(within(dialog).getByRole('button', { name: 'S1, front left tyre' })).toHaveTextContent('S1 Front left')
+  await ui.clear(within(dialog).getByRole('textbox', { name: 'Label, front left' }))
+  expect(within(dialog).getByRole('button', { name: 'Front left tyre' })).toHaveTextContent(/^Front left$/)
 })

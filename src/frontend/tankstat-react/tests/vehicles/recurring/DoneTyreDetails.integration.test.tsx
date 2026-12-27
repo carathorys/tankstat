@@ -7,7 +7,7 @@ import { answered, server } from '../../support/server.ts'
 import { connectivity } from '../../../src/offline/connectivity.ts'
 import { outbox } from '../../../src/offline/outbox.ts'
 import { fakeExpenseBackend, fakeRecurring, fakeRecurringBackend, fakeVehicle, healthHandler, renderWithApollo, sessionHandler, stubViewport } from '../../support/mocks.tsx'
-import { brokenUpSummer, fakeTyres, tyreSummer, tyreWinter } from '../../support/tyres.ts'
+import { brokenUpSummer, fakeTyres, tyreSummer, tyreWinter, tyreLogRow } from '../../support/tyres.ts'
 import { UUID } from '../../support/ids.ts'
 
 // A visit's tyre details in the Done dialog (#290, the owner's decisions 57, 63 and 64).
@@ -108,7 +108,7 @@ it('kept on the device, its line is on the tyre log at once; a refusal the devic
   expect(outbox.changes).toMatchObject([{ entity: 'recurring', action: 'markDone', input: { tyre: { kind: 'PUNCTURE_REPAIRED', setId: 's1' } } }])
   await ui.click(screen.getByRole('tab', { name: 'Tyres' }))
   const log = await screen.findByRole('region', { name: 'Tyre log' })
-  expect(await within(log).findByRole('button', { name: /^Puncture repaired, Michelin Primacy 4 · S1,/ })).toBeInTheDocument()
+  expect(await within(log).findByRole('button', { name: tyreLogRow('Puncture repaired', 'Michelin Primacy 4 · S1') })).toBeInTheDocument()
 })
 
 it("a visit edited on Waiting to sync shows its tyre details, keeps its own line ids, and switched off sends them as none", async () => {
@@ -138,7 +138,7 @@ it("a visit edited on Waiting to sync shows its tyre details, keeps its own line
   const dialog = await screen.findByRole('dialog', { name: 'Edit the change' })
   expect(within(dialog).getByRole('checkbox', { name: 'Wheel balancing' })).toBeChecked()
   const group = await within(dialog).findByRole('group', { name: 'Tyre details' })
-  expect(within(group).getByRole('button', { name: /^Tyre S3/ })).toHaveAttribute('aria-pressed', 'true')
+  expect(within(group).getByRole('button', { name: /^S3, / })).toHaveAttribute('aria-pressed', 'true')
   expect(within(dialog).queryByRole('group', { name: 'Photos' })).not.toBeInTheDocument()
   await ui.click(within(group).getByRole('combobox', { name: 'What was done' }))
   await ui.click(await screen.findByRole('option', { name: 'Valve replaced' }))

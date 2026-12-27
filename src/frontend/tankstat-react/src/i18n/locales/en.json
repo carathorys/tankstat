@@ -3373,7 +3373,6 @@
       "sharedWith": "shared with {{tyres}}",
       "tyreSetHint": "A tyre's line stays with its set.",
       "tyreAt": "Tyre {{label}}, {{corner}}",
-      "tyreAtCorner": "The {{corner}} tyre",
       "tyresOf": "{{set}} · {{tyres}}",
       "ask": {
         "title": "The amount is shared",
@@ -3448,6 +3447,9 @@
       "trackedOn": "Tracked tyre by tyre · {{on}} of {{all}} on the car since {{date}}",
       "trackedStored": "Tracked tyre by tyre · in storage",
       "tyreName": "{{corner}}: tyre {{label}}, {{distance}}, {{age}}",
+      "tyreNameOwn": "{{corner}}: tyre {{label}}, {{name}}, {{distance}}, {{age}}",
+      "labelAtCorner": "{{label}}, {{corner}} tyre",
+      "cornerTyre": "{{corner}} tyre",
       "onNoCorner": "on the car, corner not recorded",
       "lastCorner": "last {{corner}}",
       "breakUp": {
@@ -3510,7 +3512,7 @@
       "withoutCorner": "Without a corner:",
       "chipName": "Tyre {{label}}, corner not recorded",
       "putHere": "Put {{label}} here",
-      "putAt": "Put {{label}} at {{corner}}",
+      "putAt": "Put {{label}} here: {{corner}}",
       "pickedOrCorner": "Tyre {{label}} is picked. Tap an empty corner, or the tyre it changes places with."
     },
     "replace": {
@@ -3528,7 +3530,7 @@
       "toastOne": "Replaced. {{tyres}} is under Retired.",
       "toastMany": "Replaced. {{tyres}} are under Retired.",
       "retiredRow": "{{set}} · {{why}}, {{date}}",
-      "retiredName": "Tyre {{label}}, {{set}}, retired on {{date}}: {{why}}"
+      "retiredName": "Retired tyre {{label}}, {{set}} · {{why}}, {{date}}"
     },
     "reminder": {
       "label": "Remind me to fit them from",

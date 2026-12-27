@@ -46,17 +46,20 @@ export function ForTyres({
   let picture
   if (!brokenUp) {
     const cells = Object.fromEntries(
-      EXACT.map((corner, n) => [corner, (
-        <TyreButton
-          key={corner}
-          corner={corner}
-          label={labels[n]?.trim() || corners.title(corner)}
-          lines={[corners.title(corner)]}
-          name={t('tyres.entries.tyreAtCorner', { corner: corners.of(corner) })}
-          pressed={picked.includes(corner)}
-          onClick={() => toggle(corner)}
-        />
-      )]),
+      EXACT.map((corner, n) => {
+        const label = labels[n]?.trim()
+        return [corner, (
+          <TyreButton
+            key={corner}
+            corner={corner}
+            label={label || corners.title(corner)}
+            lines={label ? [corners.title(corner)] : []}
+            name={label ? t('tyres.single.labelAtCorner', { label, corner: corners.of(corner) }) : t('tyres.single.cornerTyre', { corner: corners.title(corner) })}
+            pressed={picked.includes(corner)}
+            onClick={() => toggle(corner)}
+          />
+        )]
+      }),
     ) as Record<ExactCorner, ReactNode>
     picture = (
       <>
@@ -92,7 +95,7 @@ export function ForTyres({
             corner={corner}
             label={x.tyre.label}
             lines={[corners.title(corner)]}
-            name={t('tyres.entries.tyreAt', { label: x.tyre.label, corner: corners.of(corner) })}
+            name={t('tyres.single.labelAtCorner', { label: x.tyre.label, corner: corners.of(corner) })}
             pressed={picked.includes(x.tyre.id)}
             onClick={() => toggle(x.tyre.id)}
           />

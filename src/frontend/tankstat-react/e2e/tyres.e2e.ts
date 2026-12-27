@@ -1,6 +1,6 @@
 import { type Locator, type Page } from '@playwright/test'
 import { expect, test } from './support/test.ts'
-import { addDueRecurring, addExpense, addVehicle, graphql, logRefueling, openVehicle, pageLoaded, signInAsNewUser } from './support/app.ts'
+import { addDueRecurring, addExpense, addVehicle, graphql, logRefueling, openVehicle, pageLoaded, signInAsNewUser, tyreLogRow } from './support/app.ts'
 import { expectSoundLayout } from './support/layout.ts'
 
 // A vehicle's tyres (#287): sets added, swapped with their pairs, a past swap from papers, a swap moved to the trash and back from the Trash
@@ -137,7 +137,7 @@ test('adds a line to the tyre log, moves a swap by its line’s day, and moves a
   await graphql(page, 'mutation($i: SwapTyresInput!) { swapTyres(input: $i) { vehicleId } }', { i: { vehicleId: vehicle.id, setId: winterId, day: '2026-05-01' } })
   await openVehicle(page, vehicle.id, 'tyres')
   const log = page.getByRole('region', { name: 'Tyre log' })
-  await expect(log.getByRole('button', { name: 'Tyre swap, Continental WinterContact, May 1, 2026' })).toBeVisible()
+  await expect(log.getByRole('button', { name: tyreLogRow('Tyre swap', 'Continental WinterContact', 'May 1, 2026') })).toBeVisible()
   await expectSoundLayout(page) // the tab with the log's lines
 
   // A wheel balancing for the set on the car, with a note.
@@ -151,11 +151,11 @@ test('adds a line to the tyre log, moves a swap by its line’s day, and moves a
   await expectSoundLayout(page)
   await add.getByRole('button', { name: 'Save' }).click()
   await expect(add).toBeHidden()
-  const balancing = log.getByRole('button', { name: 'Wheel balancing, Continental WinterContact, May 10, 2026' })
+  const balancing = log.getByRole('button', { name: tyreLogRow('Wheel balancing', 'Continental WinterContact', 'May 10, 2026') })
   await expect(balancing).toContainText('Front pair')
 
   // The swap's line on another day: the swap moves with it, its kind and set locked.
-  await log.getByRole('button', { name: 'Tyre swap, Continental WinterContact, May 1, 2026' }).click()
+  await log.getByRole('button', { name: tyreLogRow('Tyre swap', 'Continental WinterContact', 'May 1, 2026') }).click()
   const edit = page.getByRole('dialog', { name: 'Edit entry' })
   await expect(edit.getByRole('combobox', { name: 'Set' })).toHaveAttribute('aria-disabled', 'true')
   await expect(edit.getByText('Changing the day moves the swap: the set is on the car from that day.')).toBeVisible()
@@ -163,7 +163,7 @@ test('adds a line to the tyre log, moves a swap by its line’s day, and moves a
   await expectSoundLayout(page)
   await edit.getByRole('button', { name: 'Save' }).click()
   await expect(edit).toBeHidden()
-  await expect(log.getByRole('button', { name: 'Tyre swap, Continental WinterContact, May 3, 2026' })).toBeVisible()
+  await expect(log.getByRole('button', { name: tyreLogRow('Tyre swap', 'Continental WinterContact', 'May 3, 2026') })).toBeVisible()
   await expect(page.getByRole('article', { name: 'Continental WinterContact' })).toContainText(/On since May 3, 2026/)
 
   // The balancing to the trash, after asking, and back from the Trash page.
@@ -180,7 +180,7 @@ test('adds a line to the tyre log, moves a swap by its line’s day, and moves a
   await row.getByRole('button', { name: 'Restore Wheel balancing: Continental WinterContact' }).click()
   await expect(row).toBeHidden()
   await openVehicle(page, vehicle.id, 'tyres')
-  await expect(page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: 'Wheel balancing, Continental WinterContact, May 10, 2026' })).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: tyreLogRow('Wheel balancing', 'Continental WinterContact', 'May 10, 2026') })).toBeVisible()
 })
 
 test('a repair with an amount is an expense on the Expenses tab: its day changed there moves the line, and the two go to the trash and come back together (#288)', async ({ page }) => {
@@ -202,7 +202,7 @@ test('a repair with an amount is an expense on the Expenses tab: its day changed
   await add.getByRole('button', { name: 'Save' }).click()
   await expect(add).toBeHidden()
   const log = page.getByRole('region', { name: 'Tyre log' })
-  await expect(log.getByRole('button', { name: /^Puncture repaired, Michelin Primacy 4, May 10, 2026, / })).toContainText('25,000')
+  await expect(log.getByRole('button', { name: tyreLogRow('Puncture repaired', 'Michelin Primacy 4', 'May 10, 2026') })).toContainText('25,000')
   await expectSoundLayout(page)
   // What the set cost and its repairs, and the Spent on tyres block (#288).
   const summer = page.getByRole('article', { name: 'Michelin Primacy 4' })
@@ -222,7 +222,7 @@ test('a repair with an amount is an expense on the Expenses tab: its day changed
   await edit.getByRole('button', { name: /^Save/ }).click()
   await expect(edit).toBeHidden()
   await page.getByRole('tab', { name: 'Tyres' }).click()
-  const moved = page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: /^Puncture repaired, Michelin Primacy 4, May 12, 2026/ })
+  const moved = page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: tyreLogRow('Puncture repaired', 'Michelin Primacy 4', 'May 12, 2026') })
   await expect(moved).toBeVisible()
 
   // To the trash with its expense (the box ticked), and back from the Trash page together.
@@ -258,13 +258,15 @@ test('a swap with a fee keeps it on its line, and the line’s new day moves the
   await swap.getByRole('button', { name: 'Swap tyres' }).click()
   await expect(swap).toBeHidden()
   const log = page.getByRole('region', { name: 'Tyre log' })
-  await log.getByRole('button', { name: /^Tyre swap, Continental WinterContact, May 1, 2026, / }).click()
+  const swapped = log.getByRole('button', { name: tyreLogRow('Tyre swap', 'Continental WinterContact', 'May 1, 2026') })
+  await expect(swapped).toContainText('8,000')
+  await swapped.click()
   const edit = page.getByRole('dialog', { name: 'Edit entry' })
   await expect(edit.getByText(/Its expense and its reading move with it\./)).toBeVisible()
   await typeDate(page, dateField(edit, /^Day/), '2026-05-04')
   await edit.getByRole('button', { name: 'Save' }).click()
   await expect(edit).toBeHidden()
-  await expect(log.getByRole('button', { name: /^Tyre swap, Continental WinterContact, May 4, 2026, / })).toBeVisible()
+  await expect(log.getByRole('button', { name: tyreLogRow('Tyre swap', 'Continental WinterContact', 'May 4, 2026') })).toContainText('8,000')
   await expect(page.getByRole('article', { name: 'Continental WinterContact' })).toContainText(/On since May 4, 2026/)
 
   await page.getByRole('tab', { name: 'Expenses' }).click()
@@ -335,14 +337,14 @@ test('breaks a set up in its History, shows its tyres at their corners, and swap
   const on = page.getByRole('dialog', { name: 'Swap tyres' })
   const where = on.getByRole('group', { name: 'Where each tyre goes' })
   await expect(where.getByRole('radio', { name: 'Same as last time' })).toBeChecked()
-  await where.getByRole('button', { name: 'Front left: Tyre S1' }).click()
+  await where.getByRole('button', { name: 'S1, front left tyre' }).click()
   await expect(where.getByRole('status')).toHaveText('Tyre S1 is picked. Tap an empty corner, or the tyre it changes places with.') // S4's corner is empty
-  await where.getByRole('button', { name: 'Rear left: Tyre S3' }).click()
-  await expect(where.getByRole('button', { name: 'Rear left: Tyre S1' })).toBeVisible()
+  await where.getByRole('button', { name: 'S3, rear left tyre' }).click()
+  await expect(where.getByRole('button', { name: 'S1, rear left tyre' })).toBeVisible()
   // S4 has no corner: a chip under the picture, tapped, then the empty corner.
   await where.getByRole('button', { name: 'Tyre S4, corner not recorded' }).click()
   await expectSoundLayout(page) // the chip 44 px to a finger on a phone
-  await where.getByRole('button', { name: 'Put S4 at rear right' }).click()
+  await where.getByRole('button', { name: 'Put S4 here: rear right' }).click()
   await expectSoundLayout(page)
   await on.getByRole('button', { name: 'Swap tyres' }).click()
   await expect(on).toBeHidden()
@@ -371,15 +373,15 @@ test('a flat on one tyre of a whole set: tapped on the car, the set tracked tyre
   await page.getByRole('button', { name: 'Add entry' }).click()
   const add = page.getByRole('dialog', { name: 'Add entry' })
   await add.getByRole('checkbox', { name: 'The whole set' }).click()
-  await add.getByRole('button', { name: 'The rear left tyre' }).click()
-  await expect(add.getByRole('button', { name: 'The rear left tyre' })).toHaveAttribute('aria-pressed', 'true')
+  await add.getByRole('button', { name: 'S3, rear left tyre' }).click()
+  await expect(add.getByRole('button', { name: 'S3, rear left tyre' })).toHaveAttribute('aria-pressed', 'true')
   await expectSoundLayout(page)
   await add.getByRole('button', { name: 'Save' }).click()
   await expect(add).toBeHidden()
   await expect(page.getByText('Saved for S3.')).toBeVisible()
 
   await expect(summer).toContainText('Tracked tyre by tyre')
-  await expect(page.getByRole('button', { name: /^Puncture repaired, Michelin Primacy 4 · S3,/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: tyreLogRow('Puncture repaired', 'Michelin Primacy 4 · S3') })).toBeVisible()
   await summer.getByRole('button', { name: /^Rear left: tyre S3,/ }).click()
   const tyre = page.getByRole('dialog', { name: 'Tyre S3' })
   await expect(tyre).toContainText('Puncture repaired')
@@ -394,13 +396,13 @@ test('a repair of two tyres with one amount is one row and one expense; one tyre
   await page.getByRole('button', { name: 'Add entry' }).click()
   const add = page.getByRole('dialog', { name: 'Add entry' })
   await add.getByRole('checkbox', { name: 'The whole set' }).click()
-  await add.getByRole('button', { name: 'The rear left tyre' }).click()
-  await add.getByRole('button', { name: 'The rear right tyre' }).click()
+  await add.getByRole('button', { name: 'S3, rear left tyre' }).click()
+  await add.getByRole('button', { name: 'S4, rear right tyre' }).click()
   await add.getByLabel(/^Paid/).fill('13000')
   await add.getByRole('button', { name: 'Save' }).click()
   await expect(add).toBeHidden()
   await expect(page.getByText('Saved for S3, S4, with one expense.')).toBeVisible()
-  const row = page.getByRole('button', { name: /^Puncture repaired, Michelin Primacy 4 · S3, S4,/ })
+  const row = page.getByRole('button', { name: tyreLogRow('Puncture repaired', 'Michelin Primacy 4 · S3, S4') })
   await expect(row).toBeVisible()
   await expectSoundLayout(page)
 
@@ -436,8 +438,8 @@ test('a repair of two tyres with one amount is one row and one expense; one tyre
   await expect(edit).toBeHidden()
   await tyre.getByRole('button', { name: 'Close' }).click()
 
-  await expect(page.getByRole('button', { name: /^Puncture repaired, Michelin Primacy 4 · S4,/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Puncture repaired, Michelin Primacy 4 · S3,/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: tyreLogRow('Puncture repaired', 'Michelin Primacy 4 · S4') })).toBeVisible()
+  await expect(page.getByRole('button', { name: tyreLogRow('Puncture repaired', 'Michelin Primacy 4 · S3') })).toBeVisible()
   type Lines = { vehicleTyres: { entries: { kind: string; day: string; amount: number | null; groupId: string | null }[] } }
   const { vehicleTyres } = await graphql<Lines>(page, 'query($v: UUID!) { vehicleTyres(vehicleId: $v) { entries { kind day amount groupId } } }', { v: vehicle.id })
   const lines = vehicleTyres.entries.filter((e) => e.kind === 'PUNCTURE_REPAIRED').map((e) => [e.day, e.amount])
@@ -452,8 +454,8 @@ test('replaces two tyres of a whole set from its History: the set tracked tyre b
   const history = page.getByRole('dialog', { name: 'Michelin Primacy 4' })
   await history.getByRole('button', { name: 'Replace tyres' }).click()
   const replace = page.getByRole('dialog', { name: 'Replace tyres' })
-  await replace.getByRole('button', { name: 'The front left tyre' }).click()
-  await replace.getByRole('button', { name: 'The front right tyre' }).click()
+  await replace.getByRole('button', { name: 'S1, front left tyre' }).click()
+  await replace.getByRole('button', { name: 'S2, front right tyre' }).click()
   await expect(replace.getByRole('group', { name: 'New tyre S5, for S1' })).toBeVisible()
   await replace.getByRole('group', { name: 'New tyre S6, for S2' }).getByLabel(/^Name/).fill('Pilot Sport 5')
   await replace.getByLabel(/^Price/).fill('78000')
@@ -465,14 +467,14 @@ test('replaces two tyres of a whole set from its History: the set tracked tyre b
 
   await expect(summer).toContainText('Tracked tyre by tyre · 4 of 4 on the car since') // the retired ones are not counted
   await expect(summer.getByRole('button', { name: /^Front left: tyre S5, 0 km,/ })).toBeVisible()
-  await expect(summer.getByRole('button', { name: /^Front right: tyre S6, 0 km,/ })).toBeVisible()
-  await expect(page.getByRole('button', { name: /^Tyre S1, Michelin Primacy 4, retired on .*: Damaged$/ })).toBeVisible()
+  await expect(summer.getByRole('button', { name: /^Front right: tyre S6, Pilot Sport 5, 0 km,/ })).toBeVisible() // its own name too (#346)
+  await expect(page.getByRole('button', { name: /^Retired tyre S1, Michelin Primacy 4 · Damaged, / })).toBeVisible()
   await summer.getByRole('button', { name: /^Front right: tyre S6,/ }).click()
   const s6 = page.getByRole('dialog', { name: 'Tyre S6' })
   await expect(s6.getByText('Pilot Sport 5')).toBeVisible() // its own name
   await s6.getByRole('button', { name: 'Close' }).click()
   await expectSoundLayout(page)
-  await page.getByRole('button', { name: /^Tyre S2, Michelin Primacy 4, retired on/ }).click()
+  await page.getByRole('button', { name: /^Retired tyre S2, Michelin Primacy 4 · / }).click()
   const retired = page.getByRole('dialog', { name: 'Tyre S2' })
   await expect(retired).toContainText('Retired on')
   await expect(retired.getByRole('button', { name: 'Replace this tyre' })).toHaveCount(0)
@@ -498,8 +500,8 @@ test('an expense whose category is Tyres puts two tyres of a whole set on the ty
   const group = await chooseKind(page, add, 'Puncture repaired')
   await expect(add.getByLabel('Title')).toHaveValue('Puncture repaired: Michelin Primacy 4')
   await group.getByRole('checkbox', { name: 'The whole set' }).click()
-  await group.getByRole('button', { name: 'The rear left tyre' }).click()
-  await group.getByRole('button', { name: 'The rear right tyre' }).click()
+  await group.getByRole('button', { name: 'S3, rear left tyre' }).click()
+  await group.getByRole('button', { name: 'S4, rear right tyre' }).click()
   await add.getByLabel('Amount').fill('13000')
   await typeDate(page, dateField(add, /^Date/), day(2))
   await expectSoundLayout(page)
@@ -511,8 +513,8 @@ test('an expense whose category is Tyres puts two tyres of a whole set on the ty
   await expect(row).toContainText('Tyre log')
   await page.getByRole('tab', { name: 'Tyres' }).click()
   const log = page.getByRole('region', { name: 'Tyre log' })
-  await expect(log.getByRole('button', { name: /^Puncture repaired, Michelin Primacy 4 · S3, S4,/ })).toHaveCount(1)
-  await expect(log.getByRole('button', { name: /^Puncture repaired, Michelin Primacy 4 · S3, S4,/ })).toContainText('13,000')
+  await expect(log.getByRole('button', { name: tyreLogRow('Puncture repaired', 'Michelin Primacy 4 · S3, S4') })).toHaveCount(1)
+  await expect(log.getByRole('button', { name: tyreLogRow('Puncture repaired', 'Michelin Primacy 4 · S3, S4') })).toContainText('13,000')
   await expect(page.getByRole('article', { name: 'Michelin Primacy 4' })).toContainText('Tracked tyre by tyre')
 })
 
@@ -574,7 +576,7 @@ test('a plain expense given tyre details in Edit expense is put on the tyre log 
   await edit.getByRole('button', { name: /^Save/ }).click()
   await expect(edit).toBeHidden()
   await page.getByRole('tab', { name: 'Tyres' }).click()
-  await expect(page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: /^Storage fee, Michelin Primacy 4,/ })).toContainText('6,000')
+  await expect(page.getByRole('region', { name: 'Tyre log' }).getByRole('button', { name: tyreLogRow('Storage fee', 'Michelin Primacy 4') })).toContainText('6,000')
 })
 
 test('a visit with tyre details: with an amount its expense is the line\'s, without one the line is logged alone (#290)', async ({ page }) => {
@@ -603,8 +605,8 @@ test('a visit with tyre details: with an amount its expense is the line\'s, with
 
   await page.getByRole('tab', { name: 'Tyres' }).click()
   const log = page.getByRole('region', { name: 'Tyre log' })
-  await expect(log.getByRole('button', { name: /^Wheel balancing, Michelin Primacy 4,/ })).toContainText('8,000')
-  await expect(log.getByRole('button', { name: /^Storage fee, Michelin Primacy 4,/ })).toBeVisible()
+  await expect(log.getByRole('button', { name: tyreLogRow('Wheel balancing', 'Michelin Primacy 4') })).toContainText('8,000')
+  await expect(log.getByRole('button', { name: tyreLogRow('Storage fee', 'Michelin Primacy 4') })).toBeVisible()
   await page.getByRole('tab', { name: 'Expenses' }).click()
   await expect(page.getByRole('row').filter({ hasText: 'Wheel balancing' })).toContainText('Tyre log')
 })

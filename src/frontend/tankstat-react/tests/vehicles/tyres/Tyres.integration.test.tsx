@@ -9,7 +9,7 @@ import { connectivity } from '../../../src/offline/connectivity.ts'
 import { outbox } from '../../../src/offline/outbox.ts'
 import { fakeExpense, fakeExpenseBackend, fakeVehicle, gqlError, healthHandler, renderWithApollo, sessionHandler, stubViewport } from '../../support/mocks.tsx'
 import { UUID } from '../../support/ids.ts'
-import { fakeTyres, tyreSummer, tyreWinter, type FakeTyreEntry, type FakeTyreSet } from '../../support/tyres.ts'
+import { fakeTyres, tyreSummer, tyreWinter, type FakeTyreEntry, type FakeTyreSet, tyreLogRow } from '../../support/tyres.ts'
 import { findDateField, typeDate } from '../../support/dates.ts'
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
@@ -56,8 +56,8 @@ it('shows each set with its distance, age and installation, and the tyre log a l
   expect(within(onCar).getByText(/On since .* · 7,700 km in this installation · pair 1 at the front/)).toBeInTheDocument()
   expect(within(screen.getByRole('article', { name: 'Continental WinterContact' })).getByText(/In storage · last: pair 1 at the front/)).toBeInTheDocument()
   const log = screen.getByRole('region', { name: 'Tyre log' })
-  expect(within(log).getByRole('button', { name: 'Tyre swap, Michelin Primacy 4, Mar 28, 2026' })).toHaveTextContent('141,000 km')
-  expect(within(log).getByRole('button', { name: 'Tyre swap, Continental WinterContact, Nov 15, 2025' })).toHaveTextContent('before the fuel log') // before the readings here
+  expect(within(log).getByRole('button', { name: tyreLogRow('Tyre swap', 'Michelin Primacy 4', 'Mar 28, 2026') })).toHaveTextContent('141,000 km')
+  expect(within(log).getByRole('button', { name: tyreLogRow('Tyre swap', 'Continental WinterContact', 'Nov 15, 2025') })).toHaveTextContent('before the fuel log') // before the readings here
 })
 
 it('hides every change from someone who may only view, and says why', async () => {
@@ -312,7 +312,7 @@ it('changes a line from the log, and moves one to the trash after asking, with U
   const { ui, state } = setup([summer, winter], { entries: [{ id: 'e1', kind: 'VALVE_REPLACED', setId: 's2', day: '2025-06-01', odometer: null, note: 'Pressure checked' }] })
 
   const log = await screen.findByRole('region', { name: 'Tyre log' })
-  const line = within(log).getByRole('button', { name: 'Valve replaced, Continental WinterContact, Jun 1, 2025' })
+  const line = within(log).getByRole('button', { name: tyreLogRow('Valve replaced', 'Continental WinterContact', 'Jun 1, 2025') })
   expect(line).toHaveTextContent('Pressure checked')
   await ui.click(line)
   const dialog = await screen.findByRole('dialog', { name: 'Edit entry' })
@@ -334,7 +334,7 @@ it('changes a line from the log, and moves one to the trash after asking, with U
 it('keeps a swap’s line to its kind and set, saying why, and moves the swap with its day, saying a refusal in the dialog', async () => {
   const { ui, state } = setup([summer, winter])
 
-  await ui.click(await screen.findByRole('button', { name: 'Tyre swap, Michelin Primacy 4, Mar 28, 2026' }))
+  await ui.click(await screen.findByRole('button', { name: tyreLogRow('Tyre swap', 'Michelin Primacy 4', 'Mar 28, 2026') }))
   const dialog = await screen.findByRole('dialog', { name: 'Edit entry' })
   expect(within(dialog).getByRole('combobox', { name: 'What was done' })).toHaveAttribute('aria-disabled', 'true')
   expect(within(dialog).getByRole('combobox', { name: 'Set' })).toHaveAttribute('aria-disabled', 'true')
@@ -479,7 +479,7 @@ it('edits a line offline naming the version it was made from, and a line a waiti
   await answered()
   act(() => connectivity.failed())
 
-  await ui.click(await screen.findByRole('button', { name: 'Tyre swap, Michelin Primacy 4, Mar 28, 2026' }))
+  await ui.click(await screen.findByRole('button', { name: tyreLogRow('Tyre swap', 'Michelin Primacy 4', 'Mar 28, 2026') }))
   const field = within(await screen.findByRole('dialog', { name: 'Edit entry' })).getByLabelText(/^Odometer/)
   await ui.clear(field)
   await ui.type(field, '141200')
@@ -493,7 +493,7 @@ it('edits a line offline naming the version it was made from, and a line a waiti
   await ui.click(within(swap).getByRole('button', { name: 'Swap tyres' }))
   await waitFor(() => expect(outbox.changes).toHaveLength(2))
   const log = screen.getByRole('region', { name: 'Tyre log' })
-  await ui.click(await within(log).findByRole('button', { name: /^Tyre swap, Continental WinterContact, (?!Nov 15, 2025)/ })) // today's, from the waiting swap (not the set's first, on 15 Nov 2025: today may be 15 Nov too)
+  await ui.click(await within(log).findByRole('button', { name: /^(?!Nov 15, 2025).*, Tyre swap ?, Continental WinterContact/ })) // today's, from the waiting swap (not the set's first, on 15 Nov 2025: today may be 15 Nov too)
   const today = within(await screen.findByRole('dialog', { name: 'Edit entry' })).getByLabelText(/^Odometer/)
   expect(today).toHaveValue('150000')
   await ui.clear(today)
@@ -523,8 +523,8 @@ it('shows a note line the device made for a waiting change without its Edit and 
   // The page is behind the history dialog: read through it.
   const log = screen.getByRole('region', { name: 'Tyre log', hidden: true })
   await waitFor(() => expect(log).toHaveTextContent('124,000 km'))
-  expect(within(log).getByRole('button', { name: 'Tyre swap, Continental WinterContact, Nov 9, 2024', hidden: true })).toBeInTheDocument() // the installation's own line
-  expect(within(log).queryByRole('button', { name: /^Note, Continental WinterContact, Mar 29, 2025/, hidden: true })).not.toBeInTheDocument()
+  expect(within(log).getByRole('button', { name: tyreLogRow('Tyre swap', 'Continental WinterContact', 'Nov 9, 2024'), hidden: true })).toBeInTheDocument() // the installation's own line
+  expect(within(log).queryByRole('button', { name: tyreLogRow('Note', 'Continental WinterContact', 'Mar 29, 2025'), hidden: true })).not.toBeInTheDocument()
   expect(within(log).queryByRole('button', { name: 'Move to the trash: Note, Mar 29, 2025', hidden: true })).not.toBeInTheDocument()
 })
 
@@ -539,8 +539,22 @@ it('shows no tyres, not an endless wait, to someone who may see the vehicle but 
 it('shows a line of no set with its kind and note, and the reading typed with it', async () => {
   setup([summer, winter], { entries: [{ id: 'e2', kind: 'STORAGE_FEE', setId: null, day: '2025-06-01', odometer: 133_000, note: 'Winter tyres stored' }] })
 
-  const line = await screen.findByRole('button', { name: 'Storage fee, Jun 1, 2025' })
+  const line = await screen.findByRole('button', { name: tyreLogRow('Storage fee', null, 'Jun 1, 2025') })
   expect(line).toHaveTextContent('133,000 km · Winter tyres stored')
+})
+
+it('names each row of the log by its text, a pause between its parts, however many it has (#346)', async () => {
+  setup([summer, winter], {
+    entries: [
+      { id: 'e1', kind: 'PUNCTURE_REPAIRED', setId: 's1', day: '2026-06-01', odometer: 143_000, note: 'Nail in the tread', expenseId: 'x1', amount: 25_000, currency: 'HUF', category: 'Tyres' },
+      { id: 'e2', kind: 'STORAGE_FEE', setId: null, day: '2025-06-01', odometer: null, note: null },
+    ],
+  })
+
+  const log = await screen.findByRole('region', { name: 'Tyre log' })
+  const full = within(log).getByRole('button', { name: /^Jun 1, 2026 ?, Puncture repaired ?, Michelin Primacy 4 ?, HUF\s25,000 ?, 143,000 km · Nail in the tread$/ })
+  expect(full).not.toHaveAttribute('aria-label')
+  expect(within(log).getByRole('button', { name: /^Jun 1, 2025 ?, Storage fee$/ })).toBeInTheDocument() // no comma left at the end
 })
 
 const expenseLine = { id: 'e1', kind: 'PUNCTURE_REPAIRED', setId: 's1', day: '2026-06-01', odometer: 143_000, note: null, expenseId: 'x1', amount: 25_000, currency: 'HUF', category: 'Tyres' }
@@ -575,7 +589,7 @@ it('offers no amount for a note', async () => {
 it('shows a line’s amount, and its bin asks whether the expense goes too, saying what stays (#288)', async () => {
   const { ui, state } = setup([summer, winter], { entries: [expenseLine] })
 
-  const line = await screen.findByRole('button', { name: /^Puncture repaired, Michelin Primacy 4, Jun 1, 2026, HUF/ })
+  const line = await screen.findByRole('button', { name: /^Jun 1, 2026 ?, Puncture repaired ?, Michelin Primacy 4 ?, HUF/ })
   expect(line).toHaveTextContent(/25,000/)
   await ui.click(screen.getByRole('button', { name: 'Move to the trash: Puncture repaired, Jun 1, 2026' }))
   const confirm = await screen.findByRole('alertdialog', { name: 'Move to the trash?' })
@@ -592,7 +606,7 @@ it('shows a line’s amount, and its bin asks whether the expense goes too, sayi
 it('edits a line with an expense: its day and reading are said to be the expense’s too, and an emptied amount sends none (#288)', async () => {
   const { ui, state } = setup([summer, winter], { entries: [expenseLine] })
 
-  await ui.click(await screen.findByRole('button', { name: /^Puncture repaired, Michelin Primacy 4, Jun 1, 2026/ }))
+  await ui.click(await screen.findByRole('button', { name: tyreLogRow('Puncture repaired', 'Michelin Primacy 4', 'Jun 1, 2026') }))
   const dialog = await screen.findByRole('dialog', { name: 'Edit entry' })
   expect(within(dialog).getByText('Its expense and its reading carry the same day.')).toBeInTheDocument()
   expect(within(dialog).getByText(/^One of the car's readings\. The expense shows the same one\./)).toBeInTheDocument()
