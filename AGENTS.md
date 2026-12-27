@@ -7,7 +7,7 @@ Guidance for coding agents (Cursor, Copilot, Cline, Windsurf, OpenCode, Codex an
 - [CLAUDE.md](CLAUDE.md), from *Toolchain and commands* on: the stack, the layout and layers, the commands (`mise run <task>`), the testing requirements, the frontend rules (accessibility, i18n in English and Hungarian, GraphQL codegen), migrations for every provider, the scope. It is written for Claude Code, but these sections are the project's rules for everyone.
 - [`.claude/rules/`](.claude/rules/), one file per area (fuel log and statistics, expenses and imports, tyres, notifications, photos, offline sync, backups, background runs, photo reading, the settings file, authentication, setup, UI settings, frontend, logging, telemetry, PWA, CI and tests, real-browser tests, Docker and release, the seeder). Read the file of the area a change touches before starting, and update it when the change alters what it says.
 - [`docs/`](docs/): the documentation for users and operators, one file per topic; a change that alters behaviour or a setting updates the matching file.
-- Run `mise run test` before finishing a change; a new or changed user flow also needs a real-browser test (`mise run test:e2e`).
+- In a contribution, run `mise run test` before finishing a change; a new or changed user flow also needs a real-browser test (`mise run test:e2e`).
 
 ## The issue workflow skills: the maintainer's, in any agent
 
@@ -21,6 +21,7 @@ Guidance for coding agents (Cursor, Copilot, Cline, Windsurf, OpenCode, Codex an
 CLAUDE.md also holds rules for the maintainer's Claude Code sessions. They do not apply to a contribution:
 
 - the issue workflow and its labels, as above;
+- running only the tests a change affects and leaving the rest to CI: in a contribution the whole `mise run test` passes first;
 - one agent at a time in the main checkout, no git worktree, the LSP tool: work however your setup works;
 - the lines a pull request or commit ends with ("Generated with Claude Code", the session link): use your own tool's, or none.
 

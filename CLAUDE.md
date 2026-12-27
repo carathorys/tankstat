@@ -18,7 +18,7 @@ All tooling is managed by `mise` (`mise.toml`: Node LTS, .NET 10). Prefer `mise 
 
 - `mise run install` - `npm ci` (in `src/frontend/tankstat-react`) + `dotnet restore`
 - `mise run dev:api` / `mise run dev:web` - API on :5080 with hot reload; Vite dev server proxying `/graphql`, `/auth/oidc/`, `/auth/token/`, `/media` and `/imports` to it (only those two of `/auth`: `src/frontend/tankstat-react/src/auth/` modules are served at `/auth/...`, so no module may live in `src/frontend/tankstat-react/src/auth/oidc/` or `src/frontend/tankstat-react/src/auth/token/`)
-- `mise run test` - typecheck, lint, then every test layer (CI runs it on every PR; locally run only the tests a change affects, none for a Markdown-only change)
+- `mise run test` - typecheck, lint, then every test layer (CI runs it on every PR that changes more than Markdown; locally run only the tests a change affects, none for a Markdown-only change except `docs/photo-reading.md`)
 - `mise run test:unit`, `test:integration`, `test:api` - single layers
 - `mise run test:e2e` - the real-browser tests (Playwright, in Docker here) against a fresh `out/`; not part of `mise run test`
 - `mise run build` - self-hostable output in `out/` (published API + SPA in `wwwroot`)
