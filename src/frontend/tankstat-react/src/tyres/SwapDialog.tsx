@@ -361,7 +361,7 @@ function WhereEachTyre({
               setPicked(null)
             }}
             aria-label={t('tyres.single.putAt', { label: labelOf(picked), corner: words.of(corner) })}
-            sx={{ flex: 1, minHeight: 60, borderRadius: 2, border: 1, borderStyle: 'dashed', borderColor: 'primary.main', color: 'primary.main', p: 1, typography: 'caption', textAlign: 'center' }}
+            sx={{ flex: 1, minHeight: 60, borderRadius: 2, border: 1, borderStyle: 'dashed', borderColor: 'primary.main', color: 'primary.softText', p: 1, typography: 'caption', textAlign: 'center' }}
           >
             {t('tyres.single.putHere', { label: labelOf(picked) })}
           </ButtonBase>

@@ -174,6 +174,30 @@ test('the corner pickers of Add entry and Swap tyres on sets tracked tyre by tyr
   await scan({ add: 'Bejegyzés hozzáadása', whole: 'Az egész szettre', swapTo: 'Csere erre a szettre', where: 'Hová kerülnek a gumik' })
 })
 
+test('an empty corner that a picked tyre can take, in the picker Swap tyres and Change positions share, has no axe violations, in English and Hungarian (#346)', async ({ page }) => {
+  await signInAsNewUser(page)
+  const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10)
+  const vehicle = await addVehicle(page)
+  const { result } = await graphql<{ result: TyreSets }>(page, `mutation($i: AddTyreSetInput!) { result: addTyreSet(input: $i) ${TYRES} }`, {
+    i: { vehicleId: vehicle.id, name: 'Michelin Primacy 4', season: 'SUMMER', since: day(400), fitted: true, day: day(60), reminderMonth: 0 },
+  })
+  const corners = ['FRONT_LEFT', 'FRONT_RIGHT', 'REAR_LEFT', null] // S4's is not recorded
+  await graphql(page, 'mutation($i: BreakUpTyreSetInput!) { breakUpTyreSet(input: $i) { vehicleId } }', {
+    i: { setId: result.sets[0].set.id, day: day(60), tyres: corners.map((corner, n) => ({ label: `S${n + 1}`, corner })) },
+  })
+  await openVehicle(page, vehicle.id, 'tyres')
+  const scan = async (words: { open: string; where: string; here: string }) => {
+    const dialog = await openAtTop(page, page.getByRole('article', { name: 'Michelin Primacy 4' }).getByRole('button', { name: words.open }))
+    const where = dialog.getByRole('group', { name: words.where })
+    await where.getByRole('button', { name: /S4/ }).click()
+    await expect(where.getByText(words.here, { exact: true }).first()).toBeVisible()
+    expect.soft(await violations(page, '[role="dialog"]')).toEqual([])
+  }
+  await scan({ open: 'Change positions', where: 'Where each tyre goes', here: 'Put S4 here' })
+  await inHungarian(page)
+  await scan({ open: 'Helycsere', where: 'Hová kerülnek a gumik', here: 'S4 ide' })
+})
+
 test('the corner pickers of Add entry and Replace tyres on a whole set have no axe violations, in English and Hungarian (#346)', async ({ page }) => {
   await signInAsNewUser(page)
   const day = (daysAgo: number) => new Date(Date.now() - daysAgo * 86_400_000).toISOString().slice(0, 10)

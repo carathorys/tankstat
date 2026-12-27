@@ -156,7 +156,7 @@ it('changes a broken-up set\'s positions front to rear at first, and puts a tyre
   // S4 has no corner: tapped, then the empty corner (front right, S2 at the rear now) takes it.
   await ui.click(within(where).getByRole('button', { name: 'Tyre S4, corner not recorded' }))
   expect(within(where).getByRole('status')).toHaveTextContent('Tyre S4 is picked. Tap an empty corner, or the tyre it changes places with.')
-  await ui.click(within(where).getByRole('button', { name: 'Put S4 at front right' }))
+  await ui.click(within(where).getByRole('button', { name: 'Put S4 here: front right' }))
   expect(within(where).getByRole('button', { name: 'S4, front right tyre' })).toBeInTheDocument()
   expect(within(where).getByRole('radio', { name: 'Your own' })).toBeChecked()
   await ui.click(within(dialog).getByRole('button', { name: 'Save positions' }))

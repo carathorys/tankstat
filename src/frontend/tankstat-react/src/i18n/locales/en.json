@@ -3512,7 +3512,7 @@
       "withoutCorner": "Without a corner:",
       "chipName": "Tyre {{label}}, corner not recorded",
       "putHere": "Put {{label}} here",
-      "putAt": "Put {{label}} at {{corner}}",
+      "putAt": "Put {{label}} here: {{corner}}",
       "pickedOrCorner": "Tyre {{label}} is picked. Tap an empty corner, or the tyre it changes places with."
     },
     "replace": {

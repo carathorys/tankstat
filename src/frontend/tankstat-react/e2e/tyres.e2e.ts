@@ -258,13 +258,15 @@ test('a swap with a fee keeps it on its line, and the line’s new day moves the
   await swap.getByRole('button', { name: 'Swap tyres' }).click()
   await expect(swap).toBeHidden()
   const log = page.getByRole('region', { name: 'Tyre log' })
-  await log.getByRole('button', { name: tyreLogRow('Tyre swap', 'Continental WinterContact', 'May 1, 2026') }).click()
+  const swapped = log.getByRole('button', { name: tyreLogRow('Tyre swap', 'Continental WinterContact', 'May 1, 2026') })
+  await expect(swapped).toContainText('8,000')
+  await swapped.click()
   const edit = page.getByRole('dialog', { name: 'Edit entry' })
   await expect(edit.getByText(/Its expense and its reading move with it\./)).toBeVisible()
   await typeDate(page, dateField(edit, /^Day/), '2026-05-04')
   await edit.getByRole('button', { name: 'Save' }).click()
   await expect(edit).toBeHidden()
-  await expect(log.getByRole('button', { name: tyreLogRow('Tyre swap', 'Continental WinterContact', 'May 4, 2026') })).toBeVisible()
+  await expect(log.getByRole('button', { name: tyreLogRow('Tyre swap', 'Continental WinterContact', 'May 4, 2026') })).toContainText('8,000')
   await expect(page.getByRole('article', { name: 'Continental WinterContact' })).toContainText(/On since May 4, 2026/)
 
   await page.getByRole('tab', { name: 'Expenses' }).click()
@@ -342,7 +344,7 @@ test('breaks a set up in its History, shows its tyres at their corners, and swap
   // S4 has no corner: a chip under the picture, tapped, then the empty corner.
   await where.getByRole('button', { name: 'Tyre S4, corner not recorded' }).click()
   await expectSoundLayout(page) // the chip 44 px to a finger on a phone
-  await where.getByRole('button', { name: 'Put S4 at rear right' }).click()
+  await where.getByRole('button', { name: 'Put S4 here: rear right' }).click()
   await expectSoundLayout(page)
   await on.getByRole('button', { name: 'Swap tyres' }).click()
   await expect(on).toBeHidden()
