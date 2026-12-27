@@ -544,10 +544,10 @@ function useRestoreReviewLines() {
         if (what) lines.push(t('restore.review.missing', { list: what }))
         else lines.push(t('restore.cars.nothingMissing'))
         if (car.differing > 0) lines.push(t('import.plan.differ', { count: car.differing }))
-      } else if (what) lines.push(t('restore.review.whole', { owner: restore.ownerName ?? '', list: what }))
+      } else if (what) lines.push(restore.ownerName ? t('restore.review.whole', { owner: restore.ownerName, list: what }) : t('restore.review.wholeEveryone', { list: what }))
     }
     if (restore.state === 'HERE') {
-      lines.push(t('restore.review.stays', { owner: restore.ownerName ?? '' }))
+      lines.push(restore.ownerName ? t('restore.review.stays', { owner: restore.ownerName }) : t('restore.review.ownerStays'))
       lines.push(t('restore.review.sharingStays'))
     } else {
       if (restore.access.length > 0) lines.push(t('restore.review.access', { names: list(restore.access) }))
@@ -813,7 +813,9 @@ function Report({ run, onAnother }: { run: ImportRunFieldsFragment; onAnother: (
             )}
             {!car.leftOut && car.restore && (
               <>
-                {car.restore.cameBack && car.restore.ownerName && <Typography variant="body2">{t('restore.report.again', { owner: car.restore.ownerName })}</Typography>}
+                {car.restore.cameBack && (
+                  <Typography variant="body2">{car.restore.ownerName ? t('restore.report.again', { owner: car.restore.ownerName }) : t('restore.report.againEveryone')}</Typography>
+                )}
                 {car.restore.grants > 0 && <Typography variant="body2">{t('restore.report.access', { count: car.restore.grants })}</Typography>}
                 {car.restore.goneGrantees.length > 0 && (
                   <Typography variant="body2" sx={{ color: 'text.secondary' }}>

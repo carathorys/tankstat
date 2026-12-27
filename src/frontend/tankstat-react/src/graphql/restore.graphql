@@ -1,4 +1,4 @@
-# Restore cars (#340): an administrator puts chosen cars of a restore point back as they were. The file's state, the review, the
+# Restore cars (#340): an administrator (with sign-in off anyone with the one-time code, #349) puts chosen cars of a restore point back as they were. The file's state, the review, the
 # Choose dialog's pages and the run are the import's (import.graphql) in its restore way.
 
 query CarRestore($token: String!) {
@@ -7,8 +7,8 @@ query CarRestore($token: String!) {
   }
 }
 
-mutation OpenCarRestore($file: String!) {
-  openCarRestore(file: $file) {
+mutation OpenCarRestore($file: String!, $code: String) {
+  openCarRestore(file: $file, code: $code) {
     ...BackupImportFields
   }
 }

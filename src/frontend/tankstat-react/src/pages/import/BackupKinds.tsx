@@ -22,6 +22,7 @@ import { ErrorMessage } from '../../messages.tsx'
 import { MEDIA } from '../../theme/media.ts'
 import { KINDS, tyresInput, useHeldBack, useKindLine, type CarReview, type Kind, type KindChoice, type KindReview, type Kinds, type MediaChoice, type TyreChoice } from './backupKinds.ts'
 import { useKeyText } from '../../i18n/errors.ts'
+import { useTranslation } from 'react-i18next'
 import { useImportTranslation, useRestoreMode } from './importMode.ts'
 
 /**
@@ -581,7 +582,7 @@ export interface Replacement {
   linksLost: number
   /** The car's photos the deleted entries take along that the backup does not bring back (#339). */
   photosLost: number
-  /** A restore's (#340): whose car it is, named in the confirmation's heading and its sentences. */
+  /** A restore's (#340): whose car it is, named in the confirmation's heading and its sentences; empty for a car of nobody in particular (sign-in off). */
   owner?: string
 }
 
@@ -593,10 +594,15 @@ const sameName = (typed: string, name: string) => typed.trim().toLowerCase() ===
  */
 export function ReplaceConfirmations({ cars, onCancel, onConfirmed }: { cars: Replacement[]; onCancel: () => void; onConfirmed: (names: Record<string, string>) => void }) {
   const { t, i18n } = useImportTranslation()
+  const { t: plain } = useTranslation()
+  const restore = useRestoreMode()
   const [index, setIndex] = useState(0)
   const [names, setNames] = useState<Record<string, string>>({})
   const car = cars[index]
   if (!car) return null
+  // The restore's words name the owner; for a car without one the import's do, which name nobody.
+  const nameless = restore && !car.owner
+  const about = nameless ? plain : t
   const typed = names[car.carId] ?? ''
   const last = index === cars.length - 1
   const list = new Intl.ListFormat(validLocale(i18n.language, i18n.resolvedLanguage), { type: 'conjunction' }).format(car.deleted.map((d) => t(`import.kinds.${d.kind}.listItem`, { count: d.count })))
@@ -611,8 +617,8 @@ export function ReplaceConfirmations({ cars, onCancel, onConfirmed }: { cars: Re
       open
       onClose={onCancel}
       role="alertdialog"
-      title={cars.length > 1 ? t('import.kinds.confirm.titleOf', { n: index + 1, count: cars.length, owner: car.owner, car: car.target }) : t('import.kinds.confirm.title', { owner: car.owner, car: car.target })}
-      description={t('import.kinds.confirm.text', { list, car: car.target, owner: car.owner })}
+      title={cars.length > 1 ? about('import.kinds.confirm.titleOf', { n: index + 1, count: cars.length, owner: car.owner, car: car.target }) : about('import.kinds.confirm.title', { owner: car.owner, car: car.target })}
+      description={nameless ? plain('restore.kinds.confirm.textEveryone', { list, car: car.target }) : t('import.kinds.confirm.text', { list, car: car.target, owner: car.owner })}
     >
       <Stack
         component="form"
@@ -626,7 +632,7 @@ export function ReplaceConfirmations({ cars, onCancel, onConfirmed }: { cars: Re
         {car.trashed > 0 && <Typography variant="body2">{t('import.kinds.confirm.trash', { count: car.trashed })}</Typography>}
         {car.linksLost > 0 && <Typography variant="body2">{t('import.kinds.confirm.links', { count: car.linksLost })}</Typography>}
         {car.photosLost > 0 && <Typography variant="body2">{t('import.media.photosLost', { count: car.photosLost })}</Typography>}
-        <Typography variant="body2">{t('import.kinds.confirm.undone', { owner: car.owner })}</Typography>
+        <Typography variant="body2">{about('import.kinds.confirm.undone', { owner: car.owner })}</Typography>
         <Field name="confirmedName" label={t('import.kinds.confirm.field', { car: car.target })}>
           <FieldInput autoComplete="off" value={typed} onChange={(e) => setNames({ ...names, [car.carId]: e.target.value })} />
         </Field>

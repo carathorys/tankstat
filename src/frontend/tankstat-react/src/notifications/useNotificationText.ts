@@ -38,7 +38,7 @@ export function useNotificationText() {
 
   return (n: NotificationFieldsFragment): NotificationText => {
     const args: Record<string, string | undefined> = Object.fromEntries(n.args.map((a) => [a.name, a.value]))
-    const names = { actor: args.actorName ?? '', user: args.userName ?? '', vehicle: args.vehicleName ?? '', title: args.title ?? '' }
+    const names = { actor: args.actorName || t('notifications.someone'), user: args.userName ?? '', vehicle: args.vehicleName ?? '', title: args.title ?? '' }
     const level = asLevel(args.level)
     const revoked = level === 'NONE'
     const vehicle = n.context?.type === 'VEHICLE' ? `/vehicles/${n.context.id}` : null
@@ -97,22 +97,22 @@ export function useNotificationText() {
       case 'IMPORT_NOT_FINISHED':
         return { text: t('notifications.kinds.IMPORT_NOT_FINISHED'), href: `/import?run=${n.subject.id}` }
       case 'IMPORT_CANCELLED':
-        return { text: t('notifications.kinds.IMPORT_CANCELLED', { actor: args.actor ?? '' }), href: `/import?run=${n.subject.id}` }
+        return { text: t('notifications.kinds.IMPORT_CANCELLED', { actor: args.actor || t('notifications.someone') }), href: `/import?run=${n.subject.id}` }
       // A partial restore (#340): the administrator's own, its report behind the link; the others' and each car's owner's and sharers'.
       case 'RESTORE_FINISHED':
         return { text: t('notifications.kinds.RESTORE_FINISHED', { count: Number(args.count ?? 0), names: args.names ?? '', refused: args.refused ?? '0' }), href: `/admin/backups/restore?run=${n.subject.id}` }
       case 'RESTORE_NOT_FINISHED':
         return { text: t('notifications.kinds.RESTORE_NOT_FINISHED'), href: `/admin/backups/restore?run=${n.subject.id}` }
       case 'RESTORE_CANCELLED':
-        return { text: t('notifications.kinds.RESTORE_CANCELLED', { actor: args.actor ?? '' }), href: `/admin/backups/restore?run=${n.subject.id}` }
+        return { text: t('notifications.kinds.RESTORE_CANCELLED', { actor: args.actor || t('notifications.someone') }), href: `/admin/backups/restore?run=${n.subject.id}` }
       case 'CARS_RESTORED':
-        return { text: t('notifications.kinds.CARS_RESTORED', { actor: args.actor ?? '', count: Number(args.count ?? 0), names: args.names ?? '', date: args.date ? date(args.date) : '' }), href: null }
+        return { text: t('notifications.kinds.CARS_RESTORED', { actor: args.actor || t('notifications.someone'), count: Number(args.count ?? 0), names: args.names ?? '', date: args.date ? date(args.date) : '' }), href: null }
       case 'CAR_RESTORED': {
         const how = args.how === 'replaced' ? 'replaced' : args.how === 'again' ? 'again' : args.how === 'changed' ? 'changed' : 'back'
         const kinds = (args.kinds ?? '').split(',').filter((k): k is 'refueling' | 'expense' | 'recurring' => k === 'refueling' || k === 'expense' || k === 'recurring')
         return {
           text: t(`notifications.kinds.CAR_RESTORED_${how}`, {
-            actor: args.actor ?? '',
+            actor: args.actor || t('notifications.someone'),
             car: args.vehicleName ?? '',
             date: args.date ? date(args.date) : '',
             count: Number(args.count ?? 0),
@@ -130,9 +130,9 @@ export function useNotificationText() {
       case 'EXPORT_FAILED':
         return { text: t('notifications.kinds.EXPORT_FAILED'), href: '/import?tab=export' }
       case 'CARS_EXPORTED':
-        return { text: t('notifications.kinds.CARS_EXPORTED', { actor: args.actor ?? '', count: Number(args.count ?? 0), names: args.names ?? '' }), href: null }
+        return { text: t('notifications.kinds.CARS_EXPORTED', { actor: args.actor || t('notifications.someone'), count: Number(args.count ?? 0), names: args.names ?? '' }), href: null }
       case 'CARS_IMPORTED':
-        return { text: t('notifications.kinds.CARS_IMPORTED', { actor: args.actor ?? '', count: Number(args.count ?? 0), names: args.names ?? '' }), href: null }
+        return { text: t('notifications.kinds.CARS_IMPORTED', { actor: args.actor || t('notifications.someone'), count: Number(args.count ?? 0), names: args.names ?? '' }), href: null }
       default:
         // A kind this release does not know: a newer server's, while this tab waits for its update. Said plainly, never a broken list.
         return { text: t('notifications.unknownKind'), href: null }

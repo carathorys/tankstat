@@ -7,7 +7,7 @@ import { ReplaceConfirmations } from '../../src/pages/import/BackupKinds.tsx'
 import { RestoreMode } from '../../src/pages/import/importMode.ts'
 import { check } from '../support/accessibility.tsx'
 import { graphql } from '../support/graphql.ts'
-import { renderWithApollo, sessionHandler, stubViewport, user } from '../support/mocks.tsx'
+import { gqlError, renderWithApollo, sessionHandler, stubViewport, user } from '../support/mocks.tsx'
 import { server } from '../support/server.ts'
 
 beforeAll(() => server.listen({ onUnhandledFrame: 'error' }))
@@ -33,6 +33,12 @@ const OFFERS = [
   offer('OWNER_GONE', car('polo', 'Polo', { ownerId: 'dave', ownerName: 'Dave', ownerEmail: 'dave@example.com' }), { sameEmailUserId: 'dave2' }),
   offer('IN_TRASH', car('seat', 'Seat')),
 ]
+const NOBODY = '00000000-0000-0000-0000-000000000000'
+const backupDetails = (encrypted: boolean) => ({
+  __typename: 'BackupDetailsInfo', file: 'tankstat-backup-20261103T081500Z.zip', bytes: 1, held: false, heldSince: null, format: 1, writtenBy: 'tankstat', createdAt: '2026-11-03T08:15:00Z', appVersion: '0.21.0',
+  provider: 'Sqlite', migration: 'M', safetyNet: false, uploaded: false, encrypted, recipient: null, currentRecipient: false, encryptionMethod: null, pictures: true, photos: 'SEPARATE', keys: false, tables: [],
+  sizes: { __typename: 'BackupSizesInfo', tables: 1, pictures: 0, photos: 0, keys: 0, archive: 1 }, archiveEntry: 'data.zip', sha256: 'ab', settingsFile: null, environment: null,
+})
 const kindOf = (kind: string) => ({
   __typename: 'ImportKindReviewInfo', kind, mode: 'ONLY_MISSING', backup: 0, new: 0, differ: 0, same: 0, inTrash: 0, adds: 0, takes: 0, targetLive: 0, targetTrashed: 0, withPhotos: 0, onTyreLines: 0, photosLost: 0,
 })
@@ -49,13 +55,20 @@ const run = (state: string, over: Record<string, unknown> = {}) => ({
   cars: [{ __typename: 'ImportRunCarInfo', carId: 'polo', name: 'Polo', targetName: null }], report: null, ...over,
 })
 
-function setup(opts: { opened?: unknown; keyed?: (input: Record<string, unknown>) => unknown; runs?: unknown[]; total?: number; route?: string } = {}) {
+function setup(opts: { opened?: unknown; keyed?: (input: Record<string, unknown>) => unknown; runs?: unknown[]; total?: number; route?: string; signInOff?: { encrypted?: boolean; restartedBeforeStart?: boolean } } = {}) {
   stubViewport('desktop')
-  const calls = { cars: [] as Record<string, unknown>[], reviews: [] as unknown[], starts: [] as unknown[], keys: [] as Record<string, unknown>[] }
+  const calls = { cars: [] as Record<string, unknown>[], reviews: [] as unknown[], starts: [] as unknown[], keys: [] as Record<string, unknown>[], opens: [] as Record<string, unknown>[], people: 0 }
+  let expected = 'ABCD-EFGH-JKLM'
+  const refused = () => HttpResponse.json<Record<string, unknown>>(gqlError('The code is needed.', 'FORBIDDEN', 'backup.codeRequired'))
   server.use(
-    sessionHandler('STANDALONE', () => user({ id: 'ada', displayName: 'Ada', isAdmin: true })),
+    sessionHandler(opts.signInOff ? 'NONE' : 'STANDALONE', () => (opts.signInOff ? null : user({ id: 'ada', displayName: 'Ada', isAdmin: true }))),
+    graphql.query('BackupDetails', () => HttpResponse.json({ data: { backupDetails: backupDetails(opts.signInOff?.encrypted === true) } })),
     graphql.query('MyRestoreRun', () => HttpResponse.json({ data: { myRestoreRun: null } })),
-    graphql.mutation('OpenCarRestore', () => HttpResponse.json({ data: { openCarRestore: opts.opened ?? file('OPENED') } })),
+    graphql.mutation('OpenCarRestore', ({ variables }) => {
+      calls.opens.push(variables)
+      if (opts.signInOff && variables.code !== expected) return refused()
+      return HttpResponse.json<Record<string, unknown>>({ data: { openCarRestore: opts.opened ?? file('OPENED') } })
+    }),
     graphql.mutation('SubmitCarRestoreKey', ({ variables }) => {
       calls.keys.push(variables.input as Record<string, unknown>)
       return HttpResponse.json({ data: { submitCarRestoreKey: (opts.keyed ?? (() => file('OPENED')))(variables.input as Record<string, unknown>) } })
@@ -67,8 +80,9 @@ function setup(opts: { opened?: unknown; keyed?: (input: Record<string, unknown>
       const cars = OFFERS.filter((o) => !search || o.car.name.toLowerCase().includes(search))
       return HttpResponse.json({ data: { restoreCars: { __typename: 'RestoreCarPageInfo', total: opts.total ?? cars.length, cars, owners: [{ __typename: 'RestoreOwnerInfo', id: 'anna', name: 'Anna' }, { __typename: 'RestoreOwnerInfo', id: 'dave', name: 'Dave' }] } } })
     }),
-    graphql.query('RestorePeople', () =>
-      HttpResponse.json({
+    graphql.query('RestorePeople', () => {
+      calls.people++
+      return HttpResponse.json({
         data: {
           restorePeople: [
             { __typename: 'RestorePersonInfo', id: 'ada', name: 'Ada', email: 'ada@example.com' },
@@ -76,8 +90,8 @@ function setup(opts: { opened?: unknown; keyed?: (input: Record<string, unknown>
             { __typename: 'RestorePersonInfo', id: 'dave2', name: 'Dave New', email: 'dave@example.com' },
           ],
         },
-      }),
-    ),
+      })
+    }),
     graphql.query('RestoreReview', ({ variables }) => {
       const cars = variables.cars as { carId: string; ownerId: string | null }[]
       calls.reviews.push(cars)
@@ -86,14 +100,18 @@ function setup(opts: { opened?: unknown; keyed?: (input: Record<string, unknown>
           restoreReview: cars.map((c) =>
             c.carId === 'golf'
               ? review('golf', 'Golf', { state: 'HERE', ownerId: 'anna', ownerName: 'Anna' }, { differing: 1 })
-              : review('polo', 'Polo', { state: 'OWNER_GONE', ownerId: c.ownerId ?? 'ada', ownerName: c.ownerId === 'dave2' ? 'Dave New' : 'Ada', access: ['Bob'], goneAccess: ['Carol'] }),
+              : opts.signInOff
+                ? review('polo', 'Polo', { state: 'OWNER_GONE', ownerId: NOBODY, ownerName: null })
+                : review('polo', 'Polo', { state: 'OWNER_GONE', ownerId: c.ownerId ?? 'ada', ownerName: c.ownerId === 'dave2' ? 'Dave New' : 'Ada', access: ['Bob'], goneAccess: ['Carol'] }),
           ),
         },
       })
     }),
     graphql.mutation('StartCarRestore', ({ variables }) => {
       calls.starts.push(variables.input)
-      return HttpResponse.json({ data: { startCarRestore: run('RUNNING') } })
+      if (opts.signInOff?.restartedBeforeStart && calls.starts.length === 1) expected = 'NEWC-ODEA-FTER' // the server restarted meanwhile
+      if (opts.signInOff && (variables.input as { code?: string }).code !== expected) return refused()
+      return HttpResponse.json<Record<string, unknown>>({ data: { startCarRestore: run('RUNNING') } })
     }),
     graphql.query('ImportRun', () =>
       opts.runs ? HttpResponse.json({ data: { importRun: opts.runs.length > 1 ? opts.runs.shift() : opts.runs[0] } }) : HttpResponse.json({
@@ -285,4 +303,80 @@ it('a restore cancelled while it goes leaves the choices: back to the review, th
   expect(await screen.findByText(/The restore was cancelled\. Nothing was restored: the cars are as they were\./)).toBeInTheDocument()
   await ui.click(screen.getByRole('button', { name: 'Back to the review' }))
   expect(await screen.findByRole('region', { name: 'Polo' })).toBeInTheDocument()
+})
+
+// ---- sign-in off (#349) ----
+
+it('with sign-in off the restore point opens with the one-time code, a wrong one can be typed again, and the start sends it once more', async () => {
+  const { calls, ui } = setup({ signInOff: {} })
+  const code = await screen.findByRole('textbox', { name: 'Setup code' })
+  expect(code).toHaveAccessibleDescription(/Restoring a backup from the app needs the one-time restore code/)
+  expect(screen.queryByLabelText('Passphrase', { selector: 'input[type="password"]' })).not.toBeInTheDocument() // a plain backup has no key
+  expect(calls.opens).toEqual([]) // nothing opens by itself
+  await check(document.body)
+  await ui.type(code, 'WRONG')
+  await ui.click(screen.getByRole('button', { name: 'Open the backup' }))
+  expect(await screen.findByText("The one-time code from the server's log is needed.")).toBeInTheDocument()
+  await ui.clear(screen.getByRole('textbox', { name: 'Setup code' }))
+  await ui.type(screen.getByRole('textbox', { name: 'Setup code' }), 'ABCD-EFGH-JKLM')
+  await ui.click(screen.getByRole('button', { name: 'Open the backup' }))
+
+  // No owner to pick: the page says whose a gone car becomes, and asks for nobody's name or e-mail.
+  const polo = await screen.findByRole('region', { name: /^Polo/ })
+  expect(screen.getByText(/^Sign-in is off: a car that is gone comes back to its owner in the backup when that account still exists, otherwise to everyone\./)).toBeInTheDocument()
+  expect(within(polo).getByText('Its owner, Dave, no longer has an account.')).toBeInTheDocument()
+  expect(within(polo).queryByRole('radiogroup')).not.toBeInTheDocument()
+  expect(calls.people).toBe(0)
+  await check(document.body)
+  await ui.click(within(polo).getAllByRole('checkbox')[0])
+  await ui.click(screen.getByRole('button', { name: 'Review' }))
+  expect(await screen.findByText('It comes back whole to everyone: 2 refuellings, under their own ids, logged by who logged them.')).toBeInTheDocument()
+  await ui.click(screen.getByRole('button', { name: 'Restore 1 car' }))
+  await screen.findByText(/^Restore finished/)
+  expect(calls.starts).toEqual([expect.objectContaining({ token: 't1', code: 'ABCD-EFGH-JKLM' })])
+  // Held by the page only: neither the address nor the device keeps it.
+  expect(JSON.stringify({ ...localStorage }) + JSON.stringify({ ...sessionStorage }) + window.location.href).not.toContain('ABCD-EFGH-JKLM')
+})
+
+it('with sign-in off an encrypted restore point takes the code and the key at once', async () => {
+  const { calls, ui } = setup({ signInOff: { encrypted: true }, opened: file('NEEDS_KEY'), keyed: (input) => (input.passphrase === 'right' ? file('OPENED') : file('NEEDS_KEY', { wrongKey: true })) })
+  await ui.type(await screen.findByRole('textbox', { name: 'Setup code' }), 'ABCD-EFGH-JKLM')
+  await ui.type(screen.getByLabelText(/^Passphrase/, { selector: 'input[type="password"]' }), 'wrong')
+  await ui.click(screen.getByRole('button', { name: 'Open the backup' }))
+  // The code was taken: only the key is asked for again.
+  await waitFor(() => expect(screen.queryByRole('textbox', { name: 'Setup code' })).not.toBeInTheDocument())
+  const passphrase = screen.getByLabelText(/^Passphrase/, { selector: 'input[type="password"]' })
+  expect(passphrase).toBeInvalid()
+  await ui.clear(passphrase)
+  await ui.type(passphrase, 'right')
+  await ui.click(screen.getByRole('button', { name: 'Open the backup' }))
+  await screen.findByRole('region', { name: /^Polo/ })
+  expect(calls.opens).toHaveLength(1)
+  expect(calls.keys.map((k) => k.passphrase)).toEqual(['wrong', 'right'])
+})
+
+it('a start refused for its code asks for the new one on the review', async () => {
+  const { calls, ui } = setup({ signInOff: { restartedBeforeStart: true } })
+  await ui.type(await screen.findByRole('textbox', { name: 'Setup code' }), 'ABCD-EFGH-JKLM')
+  await ui.click(screen.getByRole('button', { name: 'Open the backup' }))
+  await ui.click(within(await screen.findByRole('region', { name: /^Polo/ })).getAllByRole('checkbox')[0])
+  await ui.click(screen.getByRole('button', { name: 'Review' }))
+  await ui.click(await screen.findByRole('button', { name: 'Restore 1 car' }))
+  await ui.type(await screen.findByRole('textbox', { name: 'Setup code' }), 'NEWC-ODEA-FTER')
+  await ui.click(screen.getByRole('button', { name: 'Restore 1 car' }))
+  await screen.findByText(/^Restore finished/)
+  expect(calls.starts.map((s) => (s as { code: string }).code)).toEqual(['ABCD-EFGH-JKLM', 'NEWC-ODEA-FTER'])
+})
+
+it("a Replace all on everyone's car names nobody in the typed confirmation", async () => {
+  stubViewport('desktop')
+  renderWithApollo(
+    <RestoreMode.Provider value>
+      <ReplaceConfirmations cars={[{ carId: 'golf', target: 'Golf', owner: '', deleted: [{ kind: 'refueling', count: 2 }], trashed: 0, linksLost: 0, photosLost: 0 }]} onCancel={() => undefined} onConfirmed={() => undefined} />
+    </RestoreMode.Provider>,
+  )
+  const dialog = await screen.findByRole('alertdialog', { name: 'Delete and replace?' })
+  expect(dialog).toHaveAccessibleDescription(/^The current .+ of Golf are deleted for good and replaced by the backup's\.$/)
+  expect(within(dialog).getByText('This cannot be undone, and they will not be in the trash.')).toBeInTheDocument()
+  expect(within(dialog).getByRole('button', { name: 'Delete and restore' })).toBeInTheDocument()
 })
