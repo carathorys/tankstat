@@ -14,13 +14,13 @@ The argument is an issue number, or `next`: the oldest open issue with neither `
 
 ### Questions and decisions
 
-A decision point is any place where the fix could go more than one reasonable way and the code, CLAUDE.md, the rules and the issue do not settle it: what the app should do (a behaviour, a wording, a default), which reading of a vague issue is meant, what is in scope and what becomes an issue of its own, a trade-off the user would notice (a migration, a setting, a breaking change). Ask the advisor first, then the user: the decision is the user's, not yours and not the advisor's. Technical choices that the code's conventions already make (where a helper lives, which test layer) are no decision points; follow the conventions and say so in the plan.
+A decision point is any place where the fix could go more than one reasonable way and the code, CLAUDE.md, the rules and the issue do not settle it. Examples: what the app should do (a behaviour, a wording, a default), which reading of a vague issue is meant, what is in scope and what becomes an issue of its own, a trade-off the user would notice (a migration, a setting, a breaking change). Ask the advisor first, then the user: the decision is the user's, not yours and not the advisor's. Technical choices that the code's conventions already make (where a helper lives, which test layer) are no decision points; follow the conventions and say so in the plan.
 
-Ask so that the question stands on its own, since the user may see only the dialog: what you found (file:line, the issue's words, test output), every option with what it leads to (behaviour, size, risks), the advisor's view, and your recommendation first, marked *(Recommended)*. The user can always take a path of their own; say so when the options are not exhaustive.
+Ask so that the question stands on its own, since the user may see only the dialog: what you found (file:line, commits, the issue's words, a reproduction or test output), every option with what it leads to (behaviour, size, risks), the advisor's view, and your recommendation first, marked *(Recommended)*. The user can always take a path of their own; say so when the options are not exhaustive.
 
 ### UI and process questions
 
-A question about the UI (a layout, a control, a dialog, a flow, a wording on screen, a state such as empty, loading, error or offline) is always asked with a clickable mockup of the options. A question about a process (how something moves through the app or the server, or the order of its steps) is asked with diagrams made beforehand. Read [references/mockups-and-diagrams.md](references/mockups-and-diagrams.md) before you build either.
+A question about the UI (a layout, a control, a dialog, a flow, a wording on screen, a state such as empty, loading, error or offline) is always asked with a clickable mockup of the options. A question about a process (how something moves through the app or the server, such as a sign-in, the offline sync, a backup or an import, or the order of its steps) is asked with diagrams made beforehand. Read [references/mockups-and-diagrams.md](references/mockups-and-diagrams.md) before you build either.
 
 A UI question is not done when the user picks an option. Each choice opens the next questions (the states, the wording, the phone layout, keyboard and screen reader, edge cases): ask them in a new round, on a fresh page that shows only this round's questions, and ask every time whether the UI is settled or there is more to change. It is settled when the user says so in so many words ("done", "that's it", "settled"). Silence, a choice on its own, or "looks good" followed by a further remark is not that.
 
@@ -44,15 +44,17 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 
 `triaging` means that another agent is on the issue right now. `next` never picks such an issue; one the user names (`/triage 80`) is taken all the same.
 
-Claim it as soon as it is picked, before any analysis, so that no other agent starts on it meanwhile: `gh issue edit N --add-label triaging`. The label comes off when `triaged` goes on (step 8). If you give the triage up, take it off and say so on the issue.
+Claim it as soon as it is picked, before any analysis, so that no other agent starts on it meanwhile: `gh issue edit N --add-label triaging`. The label stays on while a question waits, and comes off when `triaged` goes on (step 8). If you give the triage up, take it off and say so on the issue.
 
 ## 2. Read everything
 
 `gh issue view N --json number,title,state,labels,body,comments` (outside a terminal, `--comments` prints the comments without the issue's own text). Follow every linked issue, PR and external page, and read the files it names. Restate the problem in one paragraph before you turn to the code.
 
+When another open issue describes the same problem, go on with the one that has the better discussion: claim that one too, and its handoff carries what only the other one says.
+
 ## 3. Find the code
 
-Map where the behaviour lives (file:line). Check CLAUDE.md and the `.claude/rules/` file of each area for its rules and conventions.
+Map where the behaviour lives (file:line). What counts is the latest `main`, and the checkout is often on another branch: `git fetch origin main`, then `git diff HEAD origin/main -- <files>` shows whether the files you read differ there. Check CLAUDE.md and the `.claude/rules/` file of each area for its rules and conventions.
 
 ## 4. Reproduce it
 
@@ -64,28 +66,28 @@ Explain the mechanism with file:line references and the evidence. When the issue
 
 ## 6. Plan the fix
 
-First settle every decision point, and every UI question until the user says it is settled; the plan builds on their answers. Have the facts, a draft of the plan and the advisor's view of both before you ask whether the UI is settled: a gap found afterwards opens it again.
+First settle every decision point, and every UI question until the user says it is settled; the plan builds on their answers. Draft the plan while the UI questions are still open, and let the advisor look for gaps in it then: one found after the user called the UI settled opens it again.
 
 Then the plan: numbered steps, each with an acceptance criterion; the tests to add (unit, integration, real browser; a new or changed user flow always names its Playwright test in `src/frontend/tankstat-react/e2e`); the docs to update; what is out of scope; related issues.
 
 ## 7. Write the handoff
 
-One comment on the issue, in this order:
+A comment on the issue (`gh issue comment N --body-file <file>`), in this order:
 
 1. the problem in one paragraph;
 2. the verified facts, in a table when there are several cases;
 3. the code map;
-4. the decisions: each question, its options, and what the user chose, in their words where they added any. Say that it was the user's choice: `dev` follows it and never reopens it. The settled UI and the settled process belong here, written so that the page is not needed ([what each holds](references/mockups-and-diagrams.md#what-goes-into-the-handoff));
+4. the decisions: each question, its options, and what the user chose, in their words where they added any. Say that it was the user's choice: `dev` follows it and never reopens it. The settled UI and the settled process belong here, written so that the page is not needed, with its link for reference ([what each holds](references/mockups-and-diagrams.md#what-to-write-down));
 5. the plan with its acceptance criteria, and the tests;
 6. how to reproduce it: commands and scripts verbatim, in a `<details>` block when long;
 7. the pitfalls you hit, and related issues;
-8. the commit of `main` it was checked against.
+8. the commit of `main` it was checked against (`git rev-parse --short origin/main`).
 
 ## 8. Labels and other issues
 
 - `gh issue edit N --add-label triaged --remove-label triaging` once the handoff is posted: the issue is ready for `dev`, and the claim is released.
-- A duplicate: keep the issue with the better discussion, close the other with `gh issue close M --duplicate-of N` and the `duplicate` label, and carry what the kept one lacks into its handoff.
-- A separate bug found on the way: file it with what you know (`gh issue create --label bug`); do not fix it.
+- The duplicate M (step 2) is closed once the handoff stands on N, the issue that is kept: `gh issue close M --duplicate-of N`, `gh issue edit M --add-label duplicate --remove-label triaging`.
+- A separate bug found on the way: file it with what you know (`gh issue create --label bug --title ... --body-file <file>`) and name it in the handoff; do not fix it.
 
 ## 9. Report
 

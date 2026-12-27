@@ -10,32 +10,32 @@ The user gets every finding and a verdict, here in the session. The PR itself ge
 
 ## Arguments
 
-`/review <target> [level] [options]`, in any order after the target:
+`/review <PR or next> [level] [options] [issues]`, in any order:
 
 | Argument | Meaning |
 | --- | --- |
-| `N` | The PR, with or without `#`: the first number given. |
+| `N` | The PR, with or without `#`: the first number given, unless `next` stands in its place. |
 | `next` | The oldest open, non-draft PR that has neither `reviewing` nor `reviewed` and was not opened by Dependabot (`gh pr list --search "draft:false -label:reviewing -label:reviewed -author:app/dependabot sort:created-asc" --limit 1`). Say which one you picked and why. |
 | `low` `medium` `high` `xhigh` `max` | The effort level, passed on to `code-review`. Without one, it reuses the level last typed to `/code-review` itself. |
 | `--max-findings <n>`, `all` or `default` | Passed on to `code-review`, which remembers it until `default`. |
 | `--fix` | After the review, apply the findings to the PR's branch and push them (step 4). |
 | `--comment` | Passed on to `code-review`, which posts each finding as an inline comment on the PR. |
-| `--summarize` | After the review, post one summary comment on the PR (step 3). |
-| `#M` or `issue M`, one or more | An issue the user names with the PR, for its context (step 2). |
+| `--summarize` | After the review, post one summary comment on the PR (step 6). |
+| `#M` or `issue M`, one or more | Every further number: an issue the user names with the PR, for its context (step 2). |
 
-`ultra` (and with it `--post` and `--no-post`) is billed and only the user can launch it: say so, and offer `/code-review ultra N` for them to type. Ask what any other argument means instead of guessing.
+`ultra` (and with it `--post` and `--no-post`) exists only in Claude Code, is billed, and only the user can launch it: say so, offer `/code-review ultra N` for them to type, and stop there. Ask what any other argument means instead of guessing.
 
 ## Throughout
 
 ### Questions and decisions
 
-Whenever a question comes up, ask the advisor first, before you ask the user or decide on your own. That covers every point where this skill says to ask, and the questions of the review itself: whether a finding is real, how severe it is, whether it goes against what an issue agreed, and with `--fix` whether to fix it or leave it.
+Whenever a question comes up, ask the advisor first, before you ask the user or decide on your own. That covers every point where this skill sends you to the user, and the questions of the review itself: whether a finding is real, how severe it is, whether it goes against what an issue agreed, and with `--fix` whether to fix it or leave it.
 
 - **A clear answer:** follow it, and say in the report what you asked and what it answered.
 - **No clear answer** (it weighs both ways, says the choice is the user's, or still conflicts with your evidence after a further call): ask the user.
 - **What this skill keeps for the user** the advisor cannot clear: uncommitted changes, a force push or a rebase, changing code without `--fix`, a commit on a Dependabot branch. There its answer only shapes the question.
 
-Ask so that the question stands on its own, since the user may see only the dialog: what you found (file:line, the issue's words, test output), every option with what it leads to (behaviour, size, risks), the advisor's view, and your recommendation first, marked *(Recommended)*. The user can always take a path of their own; say so when the options are not exhaustive.
+Ask so that the question stands on its own, since the user may see only the dialog: what you found (file:line, commits, the issue's words, a reproduction or test output), every option with what it leads to (behaviour, size, risks), the advisor's view, and your recommendation first, marked *(Recommended)*. The user can always take a path of their own; say so when the options are not exhaustive.
 
 ### The advisor
 
@@ -47,7 +47,7 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 
 - **One checkout.** Work in the repository folder itself: no `git worktree` and no other copy of the repository unless the user asks for one. One agent works here at a time, and the LSP indexes only this folder.
 - **Uncommitted changes** you find in the working tree are the user's or an earlier task's. Do not stash, commit or discard them on your own: tell the user what is there and ask.
-- **No force push and no rebase** on your own. When a push is rejected or not possible, leave the commits on the local branch and tell the user.
+- **No force push and no rebase** on your own. When a push is rejected or not possible, stop: leave the commits on the local branch and tell the user.
 - **The machine's limits:** Vitest with `--maxWorkers=4`, one `dotnet test` process at a time.
 - **Facts over guesses.** A finding without a file:line reference and a concrete failure scenario is marked as uncertain.
 
@@ -58,11 +58,11 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 - **Closed or merged:** stop at once. Tell the user, and do nothing else.
 - **`reviewing`:** another agent is reviewing it right now. Do not start; ask the user whether to take it over or leave it. When they already said to take it over ("take over the review of #99"), say that you are doing so and go on.
 - **`reviewed`:** it has been reviewed. Tell the user and stop, unless they asked for a new review explicitly ("review #99 again"). New commits after a review do not take the label off.
-- **A draft** (`isDraft`, usually labelled `WIP`) is not finished: tell the user before you review one they named.
+- **A draft** (`isDraft`, usually labelled `WIP`) is not finished: tell the user that it is still a draft, then go on.
 - **From a fork, with `--fix`** (`isCrossRepository`): its branch is not ours to push to. Ask whether to review it without `--fix`.
-- **Dependabot's** (`author.login` is `app/dependabot`): tell the user before you review one they named, and leave out `--fix`: a commit of ours on its branch stops Dependabot from rebasing it. A finding is fixed on a branch of its own, unless the user decides otherwise.
+- **Dependabot's** (`author.login` is `app/dependabot`): tell the user, then review it without `--fix`, also when they typed it: a commit of ours on its branch stops Dependabot from rebasing it. A finding there is fixed as a task of its own, on a branch of its own, unless the user decides otherwise.
 
-Claim it as soon as the gate passes, before reading the PR, so that no other agent picks it up meanwhile: `gh pr edit N --add-label reviewing` (with `--remove-label reviewed` on a new review). The label comes off when `reviewed` goes on (step 6). If you give the review up, take it off and tell the user, with `--comment` or `--summarize` on the PR as well.
+Claim it as soon as the gate passes, before reading the PR, so that no other agent picks it up meanwhile: `gh pr edit N --add-label reviewing` (with `--remove-label reviewed` on a new review). The label stays on while a question waits, and comes off when `reviewed` goes on (step 6). If you give the review up, take it off and tell the user, with `--comment` or `--summarize` on the PR as well.
 
 ## 2. Read the context
 
@@ -76,7 +76,7 @@ Claim it as soon as the gate passes, before reading the PR, so that no other age
 
 Read each with its comments: `gh issue view M --json title,state,body,comments`, or `gh pr view M` with the same fields for a PR. The handoff on the issue the PR closes is the specification: its plan and acceptance criteria say what the PR is meant to do. The others are background: an earlier fix the change must not undo, a decision it follows, a follow-up it leaves on purpose. A finding that goes against what an issue agreed is reported with that issue's number; what an issue already settled is not a finding.
 
-**An issue the user named** (`#M`, `issue M`, or in their words: "review 255, it is for #243"): say whether you found it among these, and how. Then check the relation yourself: compare what it asks with what the diff changes (the files, the behaviour, the area).
+**An issue the user named** (`#M`, `issue M`, or in their words: "review 255, it is for #243"): read it like the others, and say whether you found it among them, and how. Then check the relation yourself: compare what it asks with what the diff changes (the files, the behaviour, the area).
 
 - It does not fit (another area, another bug, a PR's number, closed long before, does not exist): warn the user before the review starts. Say what the issue is about, what the PR changes and why they do not match, and ask whether they meant another issue or another PR, or want the review to go on without it.
 - It fits, but the PR does not link it: say so, and once more in the report. The PR's links are not yours to change unless the user asks.
@@ -85,18 +85,16 @@ Read each with its comments: `gh issue view M --json title,state,body,comments`,
 
 With `--fix`, check out the PR's branch first (step 4, 1 to 3), so that the fixes land there and nowhere else.
 
-Run `code-review` with `N` and the level, `--max-findings`, `--fix` and `--comment` exactly as the user gave them; `--comment` only when they typed it. It works in the background: wait for its findings, and leave the checkout alone meanwhile (no switch, install, build or commit).
+Run `code-review` with `<level> --max-findings <n> --fix --comment N`, in this order, each part only as the user gave it; `--comment` only when they typed it. It works in the background: wait for its findings, and leave the checkout alone meanwhile (no switch, install, build or commit).
 
-With `--summarize`, then post one comment of your own on the PR (`gh pr comment N`): the head commit reviewed, the level, how many findings and of what kind (or that there are none), what you checked by hand and how, whether something blocks; without `--comment` every finding itself (file:line, what goes wrong and when, its severity); with `--fix` what was fixed (the commits), and what was left and why. Without `--summarize`, post no comment of your own.
-
-Without `--fix`, never change the PR's code: no commits, no pushes. Applying the findings is then a separate task, the author's or `/dev`'s.
+Without `--fix`, never change the PR's code: no commits, no pushes. Applying the findings is then a separate task: the author's, or a new review's with `--fix`.
 
 ## 4. With `--fix`: on the PR's branch
 
 1. The working tree must be clean: `git status -sb` (otherwise see *Ground rules*).
 2. `git fetch origin <headRefName>`, and check that `origin/<headRefName>` is the head you noted. If it moved, the review is of the new head: say so, and note that one.
 3. `git switch <headRefName>`, then `git merge --ff-only origin/<headRefName>`. When the local branch has commits the remote lacks, or cannot be fast-forwarded, stop and ask the user. `mise run install` when the lockfiles changed since the last install.
-4. `code-review` (step 3) applies its fixes, but skips a finding whose fix would change intended behaviour or reach well outside the diff: fix it yourself when it holds, or leave it with a reason.
+4. `code-review` (step 3) fixes its findings in the working tree, but skips one whose fix would change intended behaviour or reach well outside the diff. Whether you fix such a finding or leave it, with the reason, is a question of the review (*Questions and decisions*). What is left counts in the verdict.
 5. Run only the tests the fixes affect: the changed test files and those that cover the code touched, plus typecheck and lint for TypeScript and a build for C#; nothing when only Markdown changed. CI runs the full check on the push. Red means fix it or take the change back: failing tests are not committed.
 6. Logical commits in the repository's style with its trailers. Stage files by name and look at what is staged; no `git add -A`.
 7. `git push origin HEAD:<headRefName>`. A rejected push means that someone pushed meanwhile: stop (see *Ground rules*).
@@ -113,21 +111,19 @@ GitHub does not let an account approve its own PR or request changes on it, so c
 
 | Verdict | Someone else's PR (a contributor's, Dependabot's) | The `gh` account's own PR |
 | --- | --- | --- |
-| No required change open | `gh pr review N --approve --body "<one line: what was reviewed, at which commit>"` | the label `approved`, no review |
-| One open, with `--comment` | `gh pr review N --request-changes --body "<the required findings, one line each, pointing to their inline comments>"` | the label `changes requested`, no review |
-| One open, without `--comment` | no approval, nothing on the PR: the verdict is only in the report | the same |
+| No required change open | `gh pr review N --approve --body "<one line: what was reviewed, at which commit>"` | `gh pr edit N --add-label approved`, no review |
+| One open, with `--comment` | `gh pr review N --request-changes --body "<the required findings, one line each, pointing to their inline comments>"` | `gh pr edit N --add-label "changes requested"`, no review |
+| One open, without `--comment` | neither an approval nor a request: only the report says it (and the `--summarize` comment) | the same, no label |
 
-A new verdict replaces the old one: the two labels exclude each other, and "nothing on the PR" removes both. An approval of ours that a new review no longer supports is replaced by the request for changes, or without `--comment` dismissed: `gh api -X PUT repos/{owner}/{repo}/pulls/N/reviews/<id>/dismissals -f message="..." -f event=DISMISS`.
+A new verdict replaces the old one: a verdict label that no longer holds comes off (`gh pr edit N --remove-label approved`). An approval of ours that a new review no longer supports is replaced by the request for changes, or without `--comment` dismissed: `gh api -X PUT repos/{owner}/{repo}/pulls/N/reviews/<id>/dismissals -f message="..." -f event=DISMISS`.
 
-## 6. Labels
+## 6. The summary and the labels
 
-`gh pr edit N --add-label reviewed --remove-label reviewing`: the review is done, and the claim is released. Of the PR's other labels only `approved` and `changes requested` are yours to change.
+With `--summarize`, post one comment of your own on the PR (`gh pr comment N --body-file <file>`): the head commit reviewed, the level, how many findings and of what kind (or that there are none), what you checked by hand and how, whether something blocks; without `--comment` every finding itself (file:line, what goes wrong and when, its severity); with `--fix` what was fixed (the commits), and what was left and why. Without `--summarize`, post no comment of your own.
 
-A label the repository lacks is created first:
+Then `gh pr edit N --add-label reviewed --remove-label reviewing`: the review is done, and the claim is released. Of the PR's other labels only `approved` and `changes requested` are yours to change.
 
-- `gh label create reviewing --description "Being reviewed right now by an agent; others skip it unless asked" --color D4C5F9`
-- `gh label create approved --description "Reviewed by an agent: nothing required left" --color 0E8A16`
-- `gh label create "changes requested" --description "Reviewed by an agent: required changes open" --color B60205`
+When `gh` does not find one of these labels, create it (`gh label create "<name>" --description "<text>" --color <hex>`): `reviewing` ("Being reviewed right now by an agent; others skip it unless asked", D4C5F9), `approved` ("Reviewed by an agent: nothing required left", 0E8A16), `changes requested` ("Reviewed by an agent: required changes open", B60205).
 
 ## 7. Report
 

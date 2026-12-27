@@ -21,12 +21,12 @@ A process is a user flow across pages, sign-in and sessions, offline sync and it
 
 - **Choose the diagrams that explain it:** a flow chart for steps and branches; a sequence diagram for who calls whom and in what order (browser, service worker, API, database, an outside provider); a state diagram for the states of an entity or a connection; a timeline for what happens when (timers, retries, a restart); a data-flow picture for where data is kept and copied. As many as the question needs, and none that only repeats another.
 - **Today's behaviour first,** from the code (file:line in a note beside each step) and the reproduction, with the place where it goes wrong marked. Then each option as a diagram of its own, with the steps it adds, removes or moves made visible, and the cases that decide between them (offline, two devices, a failure halfway, a restart).
-- **A clickable walk-through** when the process has choices or steps a person takes: next and back, a choice at each branch, the path taken highlighted on the diagram, so that each option can be tried from start to end. It looks like the app, as a mockup does.
+- **A clickable walk-through** when the process has choices or steps a person takes: next and back, a choice at each branch, the path taken highlighted on the diagram, so that each option can be tried from start to end. The rules of a mockup above hold for it too.
 - **Then ask,** as for any decision point, and ask in a new round what the answer leaves open.
 
-## What goes into the handoff
+## What to write down
 
-The page shows only the last round, so the text has to carry everything. The link is there for reference; say when it is private to the user.
+The page shows only the last round, so the text has to carry everything: the handoff in triage, the PR's description and the comment on the issue in dev. Give the page's link for reference, and say when it is private to the user.
 
 - **The settled UI,** precise enough to build without the mockup: the layout at both sizes, every string (the English and the Hungarian to add), the states, the interactions, the accessibility.
 - **The settled process** as a Mermaid diagram (GitHub draws a `mermaid` code block in a comment), with the steps described in words beside it.

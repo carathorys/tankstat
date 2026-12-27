@@ -12,13 +12,13 @@ The argument is an issue number. The work ends with a pull request that does wha
 
 ### Questions and decisions
 
-When a question comes up that the handoff, the code, CLAUDE.md and the rules do not answer, ask the advisor first, then the user, instead of choosing yourself: the plan does not fit the code any more, an acceptance criterion can be read two ways, the triage did not settle a behaviour, a wording or a default, the scope would grow, a trade-off the user would notice. The decision is the user's, not yours and not the advisor's. One that the handoff records as the user's is not reopened.
+When a question comes up that the handoff, the code, CLAUDE.md and the rules do not answer, ask the advisor first, then the user, instead of choosing yourself. Examples: the plan does not fit the code any more; an acceptance criterion can be read two ways; the triage did not settle a behaviour, a wording or a default; the scope would grow; the user would notice a trade-off. The decision is the user's, not yours and not the advisor's. One that the handoff records as the user's is not reopened.
 
-Ask so that the question stands on its own, since the user may see only the dialog: what you found (file:line, the issue's words, test output), every option with what it leads to (behaviour, size, risks), the advisor's view, and your recommendation first, marked *(Recommended)*. The user can always take a path of their own; say so when the options are not exhaustive.
+Ask so that the question stands on its own, since the user may see only the dialog: what you found (file:line, commits, the issue's words, a reproduction or test output), every option with what it leads to (behaviour, size, risks), the advisor's view, and your recommendation first, marked *(Recommended)*. The user can always take a path of their own; say so when the options are not exhaustive.
 
-A question about the UI comes with a clickable mockup of the options, and one about a process with diagrams, built as [mockups-and-diagrams.md](../triage/references/mockups-and-diagrams.md) says. A UI question is not done until the user says so in so many words: ask the next questions it opens until then.
+Mockups and diagrams are welcome: a clickable mockup of the options for a question about the UI, diagrams for one about a process, built as [mockups-and-diagrams.md](../triage/references/mockups-and-diagrams.md) says. A UI question is not done when the user picks an option, but when they say so in so many words: until then, ask the next questions it opens, and in every round whether it is settled.
 
-Commit and push what is done before you ask, so that nothing is lost while the question waits. Go on with the parts the answer does not touch, and wait with those it does. Record each answer (the question, the options, the user's choice) in the PR's description and in a comment on the issue.
+Commit and push what is done and green before you ask, so that nothing is lost while the question waits. Go on with the parts the answer does not touch (before you ask, when the question blocks your turn), and wait with those it does. Record each answer (the question, the options, the user's choice) in the PR's description and in a comment on the issue.
 
 ### The advisor
 
@@ -30,7 +30,7 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 
 - **One checkout.** Work in the repository folder itself: no `git worktree` and no other copy of the repository unless the user asks for one. One agent works here at a time, and the LSP indexes only this folder.
 - **Uncommitted changes** you find in the working tree are the user's or an earlier task's. Do not stash, commit or discard them on your own: tell the user what is there and ask.
-- **No force push and no rebase** on your own. When a push is rejected or not possible, leave the commits on the local branch and tell the user.
+- **No force push and no rebase** on your own. When a push is rejected or not possible, stop: leave the commits on the local branch and tell the user.
 - **The machine's limits:** Vitest with `--maxWorkers=4`, one `dotnet test` process at a time.
 
 ## 1. The gate, then the claim
@@ -38,12 +38,12 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 `gh issue view N --json number,title,state,labels`.
 
 - **Not `triaged`, or closed:** stop at once. Tell the user, offer `/triage N` when it has not been triaged, and do nothing else.
-- **`in progress`:** someone is implementing it, or was and stopped. A plain `/dev N` does not start it: tell the user it is in progress, with what you find of the ongoing work (`gh pr list --search "N" --state open`, `git branch -a --list "*<kebab>*"`, the issue's latest comments), and stop. Only when the user asks for it specifically ("take over #80", "continue #80", "restart #80") do you go on, and their words decide how:
-  - **Pick it up:** check out its branch, fresh from the remote, read its PR, its commits and the comments on the issue, and carry on from there. It needs no new branch and no new claim; the working tree must be clean all the same.
-  - **Restart it:** a new branch off the fresh base (step 3). Say on the issue that the work restarted, and why. The old branch and PR stay as they are; close the old PR only when the user says so.
+- **`in progress`:** someone is implementing it, or was and stopped. A plain `/dev N` does not start it: tell the user it is in progress, with what you find of the ongoing work (an open PR that names it, `gh pr list --search "N"`; a branch with a fitting name, `git branch -a`; the latest comments, `gh issue view N --comments`), and stop. Only when the user asks for it specifically do you go on, and their words decide how:
+  - **Pick it up** ("continue #80"): check out its branch, fresh from the remote, read its PR, its commits and the comments on the issue, and carry on from there. It needs no new branch and no new claim; the working tree must be clean all the same.
+  - **Restart it** ("restart #80"): a new branch off the fresh base (step 3). Say on the issue that the work restarted, and why. The old branch and PR stay as they are; close the old PR only when the user says so.
   - **Not clear which of the two** ("take over #80" while a branch with commits exists): ask before you touch anything.
 
-Claim it as soon as the gate passes, before reading or coding, so that no other agent picks it up meanwhile: `gh issue edit N --add-label "in progress"`. The label comes off when the PR is ready (step 8). If you give the work up, take it off and say so on the issue.
+Claim it as soon as the gate passes, before reading or coding, so that no other agent picks it up meanwhile: `gh issue edit N --add-label "in progress"`. The label stays on while the work lasts, also while a question waits, and comes off when the PR is ready (step 8). If you give the work up, take it off and say so on the issue.
 
 ## 2. Read everything
 
@@ -61,6 +61,8 @@ When the plan no longer fits, say so before coding and adjust it, and record the
 4. `mise run install` when the lockfiles changed since the last install.
 
 Every piece of work gets such a branch; nothing is done on `main` itself.
+
+One issue gets one branch and one PR. Split the work only when it has clearly separate parts to be divided between agents, or when the handoff or the user plans increments that are reviewed and merged on their own; a long change alone is no reason, and when unsure, ask the user. Several PRs are stacked on each other, with branch names and titles of their own: read [references/stacked-prs.md](references/stacked-prs.md) before you create the first branch, or as soon as a split comes up.
 
 ## 4. Implement
 
@@ -81,30 +83,29 @@ Run only the tests the change affects, while working and before a commit or push
 | A migration | also `MigrationsTests` |
 | `en.json` or `hu.json` | also the i18n key test (`tests/app/i18n/I18n.unit.test.ts`) |
 | A Playwright test | that file |
-| Only Markdown (docs, CHANGELOG, CLAUDE.md, rules, skills) | nothing: no tests, no typecheck, no lint. One exception: `docs/photo-reading.md` is pinned to the code by `OpenAiCompatiblePromptTests` |
+| The system prompt, the contracts or the JSON schema in `docs/photo-reading.md` | `OpenAiCompatiblePromptTests`, which pins them to the code |
+| Any other Markdown (docs, CHANGELOG, CLAUDE.md, rules, skills) | nothing: no tests, no typecheck, no lint |
 
 Red means fix first: a test you saw fail is not committed or pushed. Report the results as they are, and say in the PR what was run and that the rest is left to CI.
 
 ## 6. Commit and push each step
 
-Each logical step that is done, with its affected tests green, gets its commit and is pushed at once. Commit messages follow the repository's style and carry its trailers. Stage files by name and look at what is staged; no `git add -A`.
+Each logical step that is done, with its affected tests green, gets its commit and is pushed at once, the first time with `git push -u origin HEAD`. Commit messages follow the repository's style and carry its trailers. Stage files by name and look at what is staged; no `git add -A`.
 
 ## 7. The pull request
 
-Raise it with the first push, as a draft with the `WIP` label: `gh pr create --draft --label WIP` (an existing one goes back with `gh pr ready --undo` and `gh pr edit N --add-label WIP`). Keep pushing to it, and keep its description current.
+Raise it with the first push, as a draft with the `WIP` label: `gh pr create --draft --label WIP` (an existing one goes back with `gh pr ready <pr> --undo` and `gh pr edit <pr> --add-label WIP`). Keep pushing to it, and keep its description current.
 
 The description: what changed and why, how it works, the tests run (with figures) and that the full suite is left to CI, the user's answers to questions, what is left out and why, `Closes #N`. Attribution lines as CLAUDE.md says (no session link in a PR description).
-
-One issue gets one PR. Split the work only when it has clearly separate parts to be divided between agents, or when the handoff or the user plans increments that are reviewed and merged on their own; a long change alone is no reason, and when unsure, ask the user. Several PRs are stacked on each other: read [references/stacked-prs.md](references/stacked-prs.md) before the first branch.
 
 ## 8. Finish
 
 The work is finished when the plan is done, the acceptance criteria are met, tests and docs are in, the affected tests are green and the branch merges cleanly.
 
-1. **No merge conflicts.** Fetch the base (`git fetch origin <base>`). `git merge-tree --write-tree --name-only HEAD origin/<base>` lists the files that conflict, and `gh pr view N --json mergeable,mergeStateStatus` should say `MERGEABLE` (`UNKNOWN` right after a push: ask again). Solve conflicts by merging the base into the branch: read what it changed (`git log HEAD..origin/<base>`), keep both sides' intent (a decision between them is the user's), run the affected tests of the code files that conflicted, commit the merge and push.
-2. **Ready.** `gh pr edit N --remove-label WIP`, `gh pr ready N`, and the description up to date. Do not wait for CI.
+1. **No merge conflicts.** Fetch the base (`git fetch origin <base>`). `git merge-tree --write-tree --name-only HEAD origin/<base>` lists the files that conflict, and `gh pr view <pr> --json mergeable,mergeStateStatus` should say `MERGEABLE` (`UNKNOWN` right after a push: ask again). Solve conflicts by merging the base into the branch (`git merge origin/<base>`): read what it changed (`git log HEAD..origin/<base>`), keep both sides' intent (a decision between them is the user's), run the tests the conflicting files affect (step 5), commit the merge and push.
+2. **Ready.** `gh pr edit <pr> --remove-label WIP`, `gh pr ready <pr>`, and the description up to date. Do not wait for CI.
 3. **Release the claim.** `gh issue edit N --remove-label "in progress"`, and a comment on the issue with the PR's link. A review fix later on needs no new claim.
-4. **CI.** When its result arrives while the session lasts (`gh pr checks N`) and a check is red, fix it on the branch like any other step.
+4. **CI.** When its result arrives while the session lasts (`gh pr checks <pr>`) and a check is red, fix it on the branch like any other step.
 
 ## 9. Report
 
