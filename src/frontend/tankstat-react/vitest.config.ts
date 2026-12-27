@@ -1,6 +1,6 @@
 import { readFileSync, statSync } from 'node:fs'
 import { dirname, relative } from 'node:path'
-import { fileURLToPath } from 'node:url'
+import { fileURLToPath, pathToFileURL } from 'node:url'
 import { BaseSequencer, type TestSpecification } from 'vitest/node'
 import { defineConfig, mergeConfig } from 'vitest/config'
 import viteConfig from './vite.config.ts'
@@ -47,6 +47,8 @@ export default mergeConfig(
   defineConfig({
     test: {
       environment: 'jsdom',
+      // Lets Vitest read Blobs of jsdom 31.3; goes once Vitest can by itself (see the file).
+      execArgv: ['--import', pathToFileURL(`${ROOT}/vitest.jsdomBlob.ts`).href],
       setupFiles: ['../tests/support/setup.ts'],
       // A whole test may take longer than Vitest's 5 s default on CI (coverage on, a slower runner): the first test of a file loads
       // the lazy pages, and the photo reading tests wait for real 1.5 s polls. Missing elements still fail after 5 s (setup.ts).
