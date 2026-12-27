@@ -158,7 +158,8 @@
       "EXPORT_FAILED": "Your export could not be built. Nothing was kept.",
       "CARS_EXPORTED_one": "{{actor}} exported {{count}} car: {{names}}.",
       "CARS_EXPORTED_other": "{{actor}} exported {{count}} cars: {{names}}."
-    }
+    },
+    "someone": "Someone"
   },
   "status": {
     "healthy": "Healthy",
@@ -833,7 +834,10 @@
       },
       "releaseHold": "Release",
       "releaseHoldAria": "Release the backup of {{made}} ({{file}})",
-      "restoreCarsAria": "Restore cars from the backup of {{made}} ({{file}})"
+      "restoreCarsAria": "Restore cars from the backup of {{made}} ({{file}})",
+      "codeWhere": "It is on the log line that starts with \"Restoring a backup from the app needs the one-time restore code\" (with Docker: docker logs and the container's name). Every start writes a new one, so use the latest.",
+      "settingsElsewhere": "Sign-in is off, so the Server settings page is not available: these are changed in the app's settings file or the environment.",
+      "keysNotSaved": "Sign-in is off, so the app cannot save these. Put them in the settings file or the environment: {{variables}}"
     },
     "imports": {
       "title": "Imports",
@@ -844,7 +848,8 @@
       "cancelled": "The import was cancelled.",
       "restoreRunning": "A restore started by {{name}} has been running since {{time}} ({{cars}} cars, {{done}} of {{total}} entries).",
       "restoreWaiting": "A restore started by {{name}} has been waiting since {{time}} ({{cars}} cars).",
-      "restoreCancelled": "The restore was cancelled."
+      "restoreCancelled": "The restore was cancelled.",
+      "someone": "someone"
     }
   },
   "errors": {
@@ -1788,7 +1793,9 @@
       "page": "Page {{page}} of {{pages}}",
       "back": "Back",
       "review": "Review",
-      "nothingChosen": "Choose at least one kind to restore for {{car}}, or leave the car out."
+      "nothingChosen": "Choose at least one kind to restore for {{car}}, or leave the car out.",
+      "signInOff": "Sign-in is off: a car that is gone comes back to its owner in the backup when that account still exists, otherwise to everyone. The bell says when the restore is done.",
+      "nobodys": "No owner (added with sign-in off)"
     },
     "review": {
       "missing": "{{list}} are missing and come back, under their own ids, logged by who logged them.",
@@ -1800,7 +1807,9 @@
       "refused": "Entries today's rules refuse are left out and listed in the report.",
       "told": "{{names}} and everyone their cars are shared with are told afterwards.",
       "start_one": "Restore {{count}} car",
-      "start_other": "Restore {{count}} cars"
+      "start_other": "Restore {{count}} cars",
+      "wholeEveryone": "It comes back whole to everyone: {{list}}, under their own ids, logged by who logged them.",
+      "ownerStays": "Its owner stays as it is today."
     },
     "report": {
       "again": "It is {{owner}}'s again.",
@@ -1808,7 +1817,8 @@
       "access_other": "Access came back for {{count}} people.",
       "goneAccess": "{{names}} had access but no longer has an account.",
       "peopleLeftOut_one": "{{count}} private chart or own dashboard stayed out: its person has no account here or cannot see the car.",
-      "peopleLeftOut_other": "{{count}} private charts or own dashboards stayed out: their people have no account here or cannot see the car."
+      "peopleLeftOut_other": "{{count}} private charts or own dashboards stayed out: their people have no account here or cannot see the car.",
+      "againEveryone": "It is everyone's again."
     },
     "tyres": {
       "inTrash": "In the trash here: it stays there.",
@@ -1831,7 +1841,8 @@
         "titleOf": "Delete and replace in {{owner}}'s {{car}}? · {{n}} of {{count}}",
         "text": "{{car}} belongs to {{owner}}. Its current {{list}} are deleted for good and replaced by the backup's.",
         "undone": "This cannot be undone, and they will not be in the trash. {{owner}} and everyone the car is shared with are told.",
-        "confirm": "Delete and restore"
+        "confirm": "Delete and restore",
+        "textEveryone": "The current {{list}} of {{car}} are deleted for good and replaced by the backup's."
       },
       "newCar": "A car that comes back whole has nothing to compare with: each kind comes whole, or not at all.",
       "noLinks": "Visits come without their link: expenses and recurring expenses are not both restored.",

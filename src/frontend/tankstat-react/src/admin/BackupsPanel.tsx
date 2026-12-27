@@ -41,6 +41,7 @@ import { secretsInPlain, useHeldText } from './backupMarks.ts'
 import { Code, EncryptionSetup } from './encryption.tsx'
 import { shortRecipient } from './recipient.ts'
 import { UploadBackup } from './upload.tsx'
+import { useSignInOff } from './useSignInOff.ts'
 import { BACKUP_POLL_MS, RestartWait, RestoreDialog, RestoreRiskLines } from './restore.tsx'
 import { useToast } from '../toast/toastContext.ts'
 
@@ -107,6 +108,7 @@ function useScheduleText() {
 
 function Overview({ backups }: { backups: BackupsQuery['backups'] }) {
   const { t } = useTranslation()
+  const signInOff = useSignInOff() // then the Server settings page is out of reach
   const { bytes } = useFormat()
   const scheduleText = useScheduleText()
   const { sizes, settings } = backups
@@ -141,9 +143,15 @@ function Overview({ backups }: { backups: BackupsQuery['backups'] }) {
           },
         ]}
       />
-      <Link component={RouterLink} to="/admin/settings?tab=backups" sx={{ display: 'inline-block', mt: 1, ...standaloneLink }}>
-        {t('admin.backups.changeSettings')}
-      </Link>
+      {signInOff ? (
+        <Typography variant="body2" sx={{ mt: 1, color: 'text.secondary' }}>
+          {t('admin.backups.settingsElsewhere')}
+        </Typography>
+      ) : (
+        <Link component={RouterLink} to="/admin/settings?tab=backups" sx={{ display: 'inline-block', mt: 1, ...standaloneLink }}>
+          {t('admin.backups.changeSettings')}
+        </Link>
+      )}
     </section>
   )
 }

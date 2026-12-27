@@ -20,7 +20,7 @@ export function ImportRunLines({ runs, onCancelled }: { runs: readonly ImportRun
   return (
     <Stack component="ul" sx={{ gap: 1, m: 0, p: 0, listStyle: 'none' }}>
       {runs.map((run) => {
-        const name = run.startedByName ?? ''
+        const name = run.startedByName || t('admin.imports.someone')
         const cars = run.cars.length
         // A partial restore (#340) waits in the same line: said as one.
         const restore = run.kind === 'RESTORE'

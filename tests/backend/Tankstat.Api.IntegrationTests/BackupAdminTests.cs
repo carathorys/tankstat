@@ -10,7 +10,8 @@ namespace Tankstat.Api.IntegrationTests;
 
 /// <summary>
 /// The backups on the administration page: the restore points in the folder (a file copied in by hand too), the sizes, a backup written
-/// now, an upload streamed into the folder and a download out of it, and a key set for encrypted backups. Administrators only.
+/// now, an upload streamed into the folder and a download out of it, and a key set for encrypted backups. Administrators only, or anyone
+/// with sign-in off (#349).
 /// </summary>
 public sealed class BackupAdminTests : IDisposable
 {
@@ -333,6 +334,50 @@ public sealed class BackupAdminTests : IDisposable
         Assert.Equal(HttpStatusCode.Unauthorized, signedOut.StatusCode);
         Assert.Equal((HttpStatusCode.Forbidden, "auth.adminRequired"), (alice.StatusCode, JsonDocument.Parse(await alice.Content.ReadAsStringAsync()).RootElement.GetProperty("key").GetString()));
         Assert.True(!Directory.Exists(_folder) || Directory.GetFiles(_folder).Length == 0);
+    }
+
+    [Fact]
+    public async Task WithSignInOff_ThePageIsOpen_AndOnlyARestoreNeedsTheCode()
+    {
+        using var app = new TestApp(new() { ["Auth:Mode"] = "None", ["Backups:Path"] = _folder });
+        var client = app.NewClient();
+        const string Hold = "mutation($f: String!, $h: Boolean!) { holdBackup(file: $f, hold: $h) }";
+
+        Assert.True((await client.Gql("mutation { runBackup }")).Data().GetProperty("runBackup").GetBoolean());
+        await Idle(app);
+        var overview = (await client.Gql(Overview)).Data().GetProperty("backups");
+        var file = Assert.Single(overview.GetProperty("restorePoints").EnumerateArray()).GetProperty("file").GetString()!;
+        Assert.StartsWith("age1", (await client.Gql("mutation { prepareBackupEncryption { recipient } }")).Data().GetProperty("prepareBackupEncryption").GetProperty("recipient").GetString());
+
+        Assert.Equal(HttpStatusCode.OK, (await client.SendAsync(new HttpRequestMessage(HttpMethod.Head, $"/media/backups/{file}"))).StatusCode);
+        var body = await client.GetByteArrayAsync($"/media/backups/{file}");
+        Assert.Equal(HttpStatusCode.OK, (await Upload(client, body)).StatusCode);
+        Assert.Single(Directory.GetFiles(_folder, "uploaded-*.zip"));
+
+        (await client.Gql(Hold, new { f = file, h = true })).Data();
+        Assert.True((await client.Gql("query($f: String!) { backupDetails(file: $f) { held } }", new { f = file })).Data().GetProperty("backupDetails").GetProperty("held").GetBoolean());
+        (await client.Gql(Hold, new { f = file, h = false })).Data();
+        Assert.Equal("backup.codeRequired", (await client.Gql("mutation($f: String!) { restoreBackup(input: { file: $f }) { file } }", new { f = file })).ErrorKey());
+        (await client.Gql("mutation($f: String!) { deleteBackup(file: $f) }", new { f = file })).Data();
+        Assert.False(File.Exists(Path.Combine(_folder, file)));
+        // The rest of the administration stays closed.
+        Assert.Equal("auth.adminRequired", (await client.Gql("{ systemSettings { restartPending } }")).ErrorKey());
+    }
+
+    [Fact]
+    public async Task WithSignInOff_WhileTheSetupWaits_TheBackupsStayBehindTheCode()
+    {
+        // An old server's backup put into the new instance's folder, to be restored on the setup page: not for whoever comes by.
+        using (var old = App()) await WriteBackup(old);
+        var file = Path.GetFileName(Assert.Single(Directory.GetFiles(_folder, "*.zip")));
+        using var app = new TestApp(new() { ["Auth:Mode"] = "None", ["Setup:Enabled"] = "true", ["Backups:Path"] = _folder });
+        var client = app.NewClient();
+
+        Assert.True((await client.Gql("{ setup { pending } }")).Data().GetProperty("setup").GetProperty("pending").GetBoolean());
+        Assert.Equal("auth.adminRequired", (await client.Gql(Overview)).ErrorKey());
+        Assert.Equal("auth.adminRequired", (await client.Gql("mutation($f: String!) { deleteBackup(file: $f) }", new { f = file })).ErrorKey());
+        Assert.Equal(HttpStatusCode.Forbidden, (await client.GetAsync($"/media/backups/{file}")).StatusCode);
+        Assert.True(File.Exists(Path.Combine(_folder, file)));
     }
 
     [Fact]

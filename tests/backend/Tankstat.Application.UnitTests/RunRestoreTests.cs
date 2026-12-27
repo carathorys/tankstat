@@ -5,7 +5,7 @@ namespace Tankstat.Application.UnitTests;
 
 /// <summary>
 /// The restore context's guard (#340): the ways into the services that choose ids, owners and creators are a partial restore's only, run
-/// by a real administrator. Every such way in calls <see cref="RunRestore.Require"/> first.
+/// by an administrator, or with sign-in off by the anonymous user (#349). Every such way in calls <see cref="RunRestore.Require"/> first.
 /// </summary>
 public sealed class RunRestoreTests
 {
@@ -26,11 +26,11 @@ public sealed class RunRestoreTests
     }
 
     [Fact]
-    public void InARestoresRun_OnlyARealAdministratorPasses()
+    public void InARestoresRun_OnlyAnAdministratorPasses_OrTheAnonymousUserWithSignInOff()
     {
         using var _ = RunContext.Enter(new RunContext(Admin, [], restoring: true));
         RunRestore.Require(Admin);
         Assert.Throws<InvalidOperationException>(() => RunRestore.Require(User));
-        Assert.Throws<InvalidOperationException>(() => RunRestore.Require(Principal.Anonymous)); // mode None: no administrator features
+        RunRestore.Require(Principal.Anonymous); // only mode None has them; the one-time code let the restore in
     }
 }

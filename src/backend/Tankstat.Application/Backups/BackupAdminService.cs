@@ -1,6 +1,5 @@
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
-using Tankstat.Application.Access;
 using Tankstat.Application.Setup;
 using Tankstat.Application.Images;
 using Tankstat.Domain;
@@ -35,13 +34,13 @@ public sealed record RestorePoints(IReadOnlyList<RestorePoint> Points, string? D
 public sealed record StorageSizes(long? Database, FileUsage Files);
 
 /// <summary>
-/// The backups for administrators: the status, the restore points in the folder and the sizes (each on its own, so polling the status costs
+/// The backups for the Backups page: the status, the restore points in the folder and the sizes (each on its own, so polling the status costs
 /// nothing), a backup written now, a file uploaded or downloaded, and a key set made
-/// for encrypted backups. Restoring one is <see cref="RestoreService"/>. Every call needs an administrator (so none of it exists with
-/// sign-in off, where the command line is the way); the file names and sizes are logged, never a passphrase or an identity.
+/// for encrypted backups. Restoring one is <see cref="RestoreService"/>. Every call needs an administrator, or with sign-in off nobody in
+/// particular (<see cref="BackupAccess"/>); the file names and sizes are logged, never a passphrase or an identity.
 /// </summary>
 public sealed class BackupAdminService(
-    AccessService access,
+    BackupAccess access,
     SetupGate setup,
     IBackupStore store,
     ISettingsBackup settings,
@@ -56,7 +55,7 @@ public sealed class BackupAdminService(
 {
     public async Task<BackupStatus> StatusAsync(CancellationToken ct)
     {
-        await access.RequireAdminAsync(ct);
+        await access.RequireAsync(ct);
         var o = options.Value;
         var next = o.Schedule?.NextAfter(clock.GetUtcNow(), clock.LocalTimeZone);
         return new BackupStatus(store.Folder, runner.Status, o, !storage.Value.OneRoot, next, clock.LocalTimeZone.Id);
@@ -65,21 +64,21 @@ public sealed class BackupAdminService(
     /// <summary>Every backup in the folder (each file's manifest is read), so only asked for when shown.</summary>
     public async Task<RestorePoints> RestorePointsAsync(CancellationToken ct)
     {
-        await access.RequireAdminAsync(ct);
+        await access.RequireAsync(ct);
         return await RestorePoints.ListAsync(store, settings, database, ct);
     }
 
     /// <summary>The migration the database is at (a question to the database only, the folder is not read).</summary>
     public async Task<string?> MigrationAsync(CancellationToken ct)
     {
-        await access.RequireAdminAsync(ct);
+        await access.RequireAsync(ct);
         return await database.LastMigrationAsync(ct);
     }
 
     /// <summary>The sizes: a question to the database and a walk of the upload folders, side by side, so only asked for when shown.</summary>
     public async Task<StorageSizes> SizesAsync(CancellationToken ct)
     {
-        await access.RequireAdminAsync(ct);
+        await access.RequireAsync(ct);
         var size = database.SizeAsync(ct);
         var files = usage.MeasureAsync(ct);
         await Task.WhenAll(size, files);
@@ -89,7 +88,7 @@ public sealed class BackupAdminService(
     /// <summary>Starts a backup now; false when one is being written already (that one is the backup asked for).</summary>
     public async Task<bool> RunNowAsync(CancellationToken ct)
     {
-        var admin = await access.RequireAdminAsync(ct);
+        var admin = await access.RequireAsync(ct);
         var started = runner.Start(admin.Id);
         if (started) logger.LogInformation("A backup was started by user {UserId}", admin.Id);
         return started;
@@ -102,7 +101,7 @@ public sealed class BackupAdminService(
     /// </summary>
     public async Task<BackupKeySet> PrepareEncryptionAsync(string? passphrase, string? passphraseConfirmation, CancellationToken ct)
     {
-        var admin = await access.RequireAdminAsync(ct);
+        var admin = await access.RequireAsync(ct);
         if (!string.IsNullOrWhiteSpace(passphrase) || !string.IsNullOrWhiteSpace(passphraseConfirmation)) PasswordPolicy.RequireRepeated(passphrase, passphraseConfirmation);
         var set = keys.Make(passphrase);
         logger.LogInformation("User {UserId} made a key set for encrypted backups", admin.Id);
@@ -110,18 +109,18 @@ public sealed class BackupAdminService(
     }
 
     /// <summary>
-    /// Who may upload: an administrator, or while the setup waits whoever holds the one-time code (<paramref name="code"/>), so a new
+    /// Who may upload: whoever may use the Backups page (<see cref="BackupAccess"/>), or while the setup waits whoever holds the one-time code (<paramref name="code"/>), so a new
     /// instance can be restored from a backup it does not have in its folder yet. Asked before anything of the upload is read; the
-    /// administrator's id, none for the code.
+    /// person's id, none for the code.
     /// </summary>
     public async Task<Guid?> RequireUploaderAsync(string? code, CancellationToken ct)
     {
-        if (code is null) return (await access.RequireAdminAsync(ct)).Id;
+        if (code is null) return (await access.RequireAsync(ct)).Id;
         await setup.RequireAsync(code, ct);
         return null;
     }
 
-    /// <param name="code">The one-time code, from the setup page while the setup waits; otherwise an administrator is needed.</param>
+    /// <param name="code">The one-time code, from the setup page while the setup waits; otherwise whoever may use the Backups page.</param>
     public async Task<RestorePoint> UploadAsync(Stream content, string? fileName, string? code, CancellationToken ct)
     {
         var uploader = await RequireUploaderAsync(code, ct);
@@ -133,7 +132,7 @@ public sealed class BackupAdminService(
 
     public async Task<Stream> DownloadAsync(string fileName, CancellationToken ct)
     {
-        var admin = await access.RequireAdminAsync(ct);
+        var admin = await access.RequireAsync(ct);
         var stream = store.OpenRead(fileName);
         logger.LogInformation("User {UserId} downloaded the backup {File}", admin.Id, fileName);
         return stream;
@@ -145,7 +144,7 @@ public sealed class BackupAdminService(
     /// </summary>
     public async Task<(RestorePoint Point, string? CurrentRecipient)> DetailsAsync(string fileName, CancellationToken ct)
     {
-        await access.RequireAdminAsync(ct);
+        await access.RequireAsync(ct);
         return (store.Find(fileName), options.Value.CurrentRecipient);
     }
 
@@ -155,7 +154,7 @@ public sealed class BackupAdminService(
     /// </summary>
     public async Task<RestorePoint> HoldAsync(string fileName, bool hold, CancellationToken ct)
     {
-        var admin = await access.RequireAdminAsync(ct);
+        var admin = await access.RequireAsync(ct);
         var point = store.Find(fileName);
         if (point.Held == hold) return point;
         store.Hold(fileName, hold ? clock.GetUtcNow() : null);
@@ -171,7 +170,7 @@ public sealed class BackupAdminService(
     /// </summary>
     public async Task DeleteAsync(string fileName, CancellationToken ct)
     {
-        var admin = await access.RequireAdminAsync(ct);
+        var admin = await access.RequireAsync(ct);
         if (store.Find(fileName).Held) throw new DomainException("backup.held", "The backup is held: release it before deleting it.");
         if (store.RestorePending) throw new DomainException("backup.restorePending", "A restore waits for the next start; no backup is deleted until it ran.");
         store.Delete(fileName);
@@ -184,7 +183,7 @@ public sealed class BackupAdminService(
     /// </summary>
     public async Task CheckDownloadAsync(string fileName, CancellationToken ct)
     {
-        await access.RequireAdminAsync(ct);
+        await access.RequireAsync(ct);
         await using var _ = store.OpenRead(fileName);
     }
 }

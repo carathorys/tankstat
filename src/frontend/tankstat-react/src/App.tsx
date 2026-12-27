@@ -256,6 +256,7 @@ function Content({ data }: { data: SessionQuery }) {
   const resetToken = params.get('resetToken')
   const { mode, user } = data.session
   const isAdmin = user?.isAdmin === true // the full vehicle list and the administration are for administrators only
+  const backupsOpen = isAdmin || mode === 'NONE' // the Backups page is everyone's with sign-in off (#349)
   const takenOver = useSetupTakesOver(data)
 
   if (takenOver)
@@ -294,8 +295,8 @@ function Content({ data }: { data: SessionQuery }) {
             <Route path="/admin/people" element={isAdmin ? <AdminPanel /> : <Navigate to="/" replace />} />
             <Route path="/admin/vehicles" element={isAdmin ? <VehiclesPage /> : <Navigate to="/" replace />} />
             <Route path="/admin/settings" element={isAdmin ? <SystemSettingsPage /> : <Navigate to="/" replace />} />
-            <Route path="/admin/backups" element={isAdmin ? <BackupsPage /> : <Navigate to="/" replace />} />
-            <Route path="/admin/backups/restore" element={isAdmin ? <RestoreCarsPage /> : <Navigate to="/" replace />} />
+            <Route path="/admin/backups" element={backupsOpen ? <BackupsPage /> : <Navigate to="/" replace />} />
+            <Route path="/admin/backups/restore" element={backupsOpen ? <RestoreCarsPage /> : <Navigate to="/" replace />} />
             <Route path="/setup" element={<SetupPage mode={mode} />} />
             <Route path="*" element={<Typography>{t('app.notFound')}</Typography>} />
           </Routes>
