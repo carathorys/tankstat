@@ -32,6 +32,7 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 - **Uncommitted changes** you find in the working tree are the user's or an earlier task's. Do not stash, commit or discard them on your own: tell the user what is there and ask.
 - **No force push and no rebase** on your own. When a push is rejected or not possible, stop: leave the commits on the local branch and tell the user.
 - **The machine's limits:** Vitest with `--maxWorkers=4`, one `dotnet test` process at a time.
+- **An app you start by hand** gets data of its own in a scratch folder (the variables that `scripts/test-api.sh` sets). Without them, also with `mise run dev:api`, it opens the developer's own database and migrates it.
 
 ## 1. The gate, then the claim
 

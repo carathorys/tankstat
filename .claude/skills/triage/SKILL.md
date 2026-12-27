@@ -38,6 +38,7 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 - **No source file changes.** Probes live in a scratch folder outside the repository, or are deleted before you finish. They are never committed.
 - **Few tests.** Only those the reproduction needs, never the full suite.
 - **The machine's limits:** Vitest with `--maxWorkers=4`, one `dotnet test` process at a time.
+- **An app you start by hand** gets data of its own in a scratch folder (the variables that `scripts/test-api.sh` sets). Without them, also with `mise run dev:api`, it opens the developer's own database and migrates it.
 - **Facts over guesses.** A claim without a file:line reference or a reproduction is marked as such.
 
 ## 1. Claim the issue
