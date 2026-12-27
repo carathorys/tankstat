@@ -74,12 +74,13 @@ answers() {
   return 1
 }
 
-# Waits for the one-time setup code a server's start logs (its log $1, its process $2) and prints it: false when the server stopped
-# first or logged none. The start logs it before its API answers; a reopened server's first start (below) logs none.
+# Waits for a one-time code a server's start logs (its log $1, its process $2; "setup", the default, or "restore": what a restore asks for
+# with sign-in off) and prints it: false when the server stopped first or logged none. The start logs it before its API answers; a
+# reopened server's first start (below) logs no setup code.
 setup_code() {
   local code
   for _ in $(seq 1 300); do
-    code="$(grep -oE 'setup code [A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}' "$1" | tail -n 1 | cut -d' ' -f3 || true)"
+    code="$(grep -oE "${3:-setup} code [A-Z0-9]{4}-[A-Z0-9]{4}-[A-Z0-9]{4}" "$1" | tail -n 1 | cut -d' ' -f3 || true)"
     if [[ -n "$code" ]]; then echo "$code"; return 0; fi
     kill -0 "$2" 2>/dev/null || return 1
     sleep 0.2
@@ -153,7 +154,8 @@ export E2E_SETUP="{${setup}}"
 
 # The import from a backup (src/frontend/tankstat-react/e2e/import.e2e.ts, #337). Its file: an instance of its own (sign-in off) is given two
 # cars through the API, an Octavia with enough fill-ups for a run to be cancelled while it goes, and a Fabia; it is stopped, and its
-# backup written by the command line. Its servers: one per size with sign-in off, since a run locks SQLite for every other test.
+# backup written by the command line. Its servers: one per size with sign-in off, since a run locks SQLite for every other test; the
+# Backups page with sign-in off is tested there too, with the one-time restore code of each server's log (#349).
 import_env() {
   local dir="${files}/import-$1"
   mkdir -p "$dir"
@@ -229,12 +231,13 @@ for i in 0 1; do
   name="$([[ $i == 0 ]] && echo phone || echo desktop)" url="http://127.0.0.1:$((port + 8 + i))"
   (import_env "$name"; cd out; exec dotnet Tankstat.Api.dll --urls "$url") > "${files}/import-${name}.log" 2>&1 &
   pids+=($!)
-  if ! answers "$url" "$!"; then
-    echo "The import server $name did not start on $url:" >&2
+  pid=$!
+  if ! code="$(setup_code "${files}/import-${name}.log" "$pid" restore)" || ! answers "$url" "$pid"; then
+    echo "The import server $name did not start on $url, or logged no restore code:" >&2
     cat "${files}/import-${name}.log" >&2
     exit 1
   fi
-  import+="${sep}\"$name\":{\"url\":\"$url\"}" sep=","
+  import+="${sep}\"$name\":{\"url\":\"$url\",\"code\":\"$code\"}" sep=","
 done
 export E2E_IMPORT="{${import},\"backup\":\"$fixtures/tankstat-backup.zip\"}"
 

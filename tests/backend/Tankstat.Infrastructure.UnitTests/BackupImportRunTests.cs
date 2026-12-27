@@ -66,11 +66,11 @@ public sealed partial class BackupImportRunTests(ITestOutputHelper output) : IAs
         if (Directory.Exists(_root)) Directory.Delete(_root, recursive: true);
     }
 
-    private TestDatabase? Instance(string provider, string name, TimeSpan? settle = null)
+    private TestDatabase? Instance(string provider, string name, TimeSpan? settle = null, bool signInOff = false)
     {
         var settings = new Dictionary<string, string?>
         {
-            ["Auth:Mode"] = "Standalone",
+            ["Auth:Mode"] = signInOff ? "None" : "Standalone",
             ["Storage:Path"] = Path.Combine(_root, name, "uploads"), ["DataProtection:KeysPath"] = Path.Combine(_root, name, "keys"), ["Backups:Path"] = Path.Combine(_root, name, "backups"),
             ["Imports:ScratchFolder"] = Path.Combine(_root, name, "scratch"),
         };

@@ -5,6 +5,7 @@ import { graphql } from '../support/graphql.ts'
 import { afterAll, afterEach, beforeAll, expect, it, vi } from 'vitest'
 import App from '../../src/App.tsx'
 import { navigation } from '../../src/navigation.ts'
+import { check } from '../support/accessibility.tsx'
 import { server } from '../support/server.ts'
 import { fakeInstance, fakeVehicleBackend, gqlError, healthHandler, renderWithApollo, user } from '../support/mocks.tsx'
 
@@ -112,6 +113,7 @@ function backupsServer({
   keysHeldByEnvironment = false,
   keysProblems,
   keysAnswered,
+  signInOff = false,
 }: {
   points?: unknown[]
   run?: Run
@@ -122,6 +124,8 @@ function backupsServer({
   keysProblems?: string[]
   /** Holds the answer to a save of the keys until it settles. */
   keysAnswered?: Promise<unknown>
+  /** `Auth:Mode=None` (#349): nobody is signed in, and a restore wants the one-time code. */
+  signInOff?: boolean
 } = {}) {
   const calls: Record<string, unknown[]> = {}
   const record = (name: string, value: unknown) => (calls[name] ??= []).push(value)
@@ -139,7 +143,7 @@ function backupsServer({
       record('Session', { generation: state.generation, pending: state.pending })
       return HttpResponse.json({
         data: {
-          session: { mode: 'STANDALONE', user: user({ isAdmin: true }), instance: fakeInstance(state.generation) },
+          session: { mode: signInOff ? 'NONE' : 'STANDALONE', user: signInOff ? null : user({ isAdmin: true }), instance: fakeInstance(state.generation) },
           notices: state.pending ? [{ code: 'RESTORE_PENDING', severity: 'WARNING', message: 'A restore is waiting.' }] : [],
         },
       })
@@ -230,6 +234,7 @@ function backupsServer({
     graphql.mutation('RestoreBackup', ({ variables }) => {
       record('RestoreBackup', variables.input)
       if (restoreAnswer) return restoreAnswer()
+      if (signInOff && variables.input.code !== 'ABCD-EFGH-JKLM') return HttpResponse.json(gqlError('The code is needed.', 'FORBIDDEN', 'backup.codeRequired'))
       state.pending = true
       return HttpResponse.json({ data: { restoreBackup: { __typename: 'RestorePendingInfo', file: variables.input.file, restorePoint: '2026-10-10T02:00:00Z' } } })
     }),
@@ -884,4 +889,70 @@ it('is a page of the Administration group, and the backups are only asked for th
   expect(await screen.findByRole('heading', { level: 1, name: 'Backups' })).toBeInTheDocument()
   await screen.findByRole('heading', { name: 'Backups in the folder' })
   expect(calls.Backups).toBeDefined()
+})
+
+it('with sign-in off the page works without an administrator: the settings are named as changed elsewhere, and a restore asks for the one-time code (#349)', async () => {
+  const reload = vi.spyOn(navigation, 'reload').mockImplementation(() => undefined)
+  const { calls } = backupsServer({ signInOff: true, points: [point({ encrypted: false, recipient: null, currentRecipient: false })] })
+  const ui = await openBackups()
+  const overview = within(screen.getByRole('region', { name: 'This server' }))
+  expect(overview.getByText(/^Sign-in is off, so the Server settings page is not available/)).toBeInTheDocument()
+  expect(overview.queryByRole('link')).not.toBeInTheDocument()
+  await check(document.body)
+
+  await ui.click(screen.getByRole('button', { name: /^Restore the backup of/ }))
+  const dialog = await screen.findByRole('alertdialog')
+  const code = within(dialog).getByRole('textbox', { name: 'Setup code' })
+  expect(code).toHaveAccessibleDescription(/Restoring a backup from the app needs the one-time restore code/)
+  await check(dialog)
+  // Nothing goes without it, and a wrong one keeps the dialog, with the reason, for another try.
+  await ui.click(within(dialog).getByRole('button', { name: 'Restore and restart' }))
+  expect(calls.RestoreBackup).toBeUndefined()
+  await ui.type(code, 'WRONG')
+  await ui.click(within(dialog).getByRole('button', { name: 'Restore and restart' }))
+  expect(await within(dialog).findByText("The one-time code from the server's log is needed.")).toBeInTheDocument()
+  await ui.clear(code)
+  await ui.type(code, ' ABCD-EFGH-JKLM ')
+  await ui.click(within(dialog).getByRole('button', { name: 'Restore and restart' }))
+  await waitFor(() => expect(calls.RestoreBackup).toHaveLength(2))
+  expect(calls.RestoreBackup[1]).toEqual({ file: 'tankstat-backup-20261010T020000Z.zip', passphrase: null, identity: null, code: 'ABCD-EFGH-JKLM' })
+  await waitFor(() => expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument())
+  expect(reload).not.toHaveBeenCalled()
+})
+
+it('an import nobody is named for says someone started it', async () => {
+  backupsServer({ signInOff: true })
+  const run = { __typename: 'ImportRunInfo', id: 'r1', kind: 'RESTORE', startedByName: null, mine: true, state: 'WAITING', failure: null, queuedAt: '2026-11-16T10:00:00Z', startedAt: null, ahead: 1, fileToken: null,
+    limitMinutes: 10, progress: { __typename: 'ImportRunProgressInfo', car: 0, cars: 1, done: 0, total: 9 }, cars: [{ __typename: 'ImportRunCarInfo', carId: 'c1', name: 'Octavia', targetName: null }], report: null }
+  server.use(graphql.query('ImportRuns', () => HttpResponse.json({ data: { importRuns: [run] } })))
+  await openBackups()
+  expect(await screen.findByText(/^A restore started by someone has been waiting since /)).toBeInTheDocument()
+  expect(screen.getByRole('button', { name: 'Cancel it: someone' })).toBeInTheDocument()
+})
+
+it('an administrator is asked for no code', async () => {
+  backupsServer()
+  const ui = await openBackups()
+  await ui.click(screen.getByRole('button', { name: /^Restore the backup of/ }))
+  expect(within(await screen.findByRole('alertdialog')).queryByRole('textbox', { name: 'Setup code' })).not.toBeInTheDocument()
+})
+
+it('with sign-in off a key set is shown with the two variables to set, since the app cannot save them (#349)', async () => {
+  const { calls } = backupsServer({ signInOff: true })
+  const ui = await openBackups()
+  await ui.click(screen.getByRole('button', { name: 'Make a key set…' }))
+  const dialog = await screen.findByRole('dialog', { name: 'A key set for encrypted backups' })
+  await ui.click(within(dialog).getByRole('button', { name: 'Make the keys' }))
+  await within(dialog).findByText('K7QM-4XWD-PL2N-ZR8A-HJ3T')
+
+  const warning = within(dialog).getByText(/^Sign-in is off, so the app cannot save these\./)
+  expect(warning).toHaveTextContent(`Backups__Encryption__Recipient=${RECIPIENT} Backups__Encryption__Salt=c2FsdHNhbHRzYWx0c2FsdA==`)
+  expect(within(dialog).queryByRole('button', { name: 'Use these keys for new backups' })).not.toBeInTheDocument()
+  expect(within(dialog).queryByLabelText('Type the passphrase back')).not.toBeInTheDocument()
+  await check(dialog)
+  expect(within(dialog).getByRole('button', { name: 'Done' })).toBeDisabled()
+  await ui.click(within(dialog).getByRole('checkbox', { name: 'I have kept the passphrase in a safe place' }))
+  await ui.click(within(dialog).getByRole('button', { name: 'Done' }))
+  await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+  expect(calls.UpdateSystemSettings).toBeUndefined()
 })

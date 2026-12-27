@@ -1,6 +1,7 @@
 import type { Page } from '@playwright/test'
 import { expect, test } from './support/test.ts'
 import { pageLoaded, signInAsNewUser, tag } from './support/app.ts'
+import { violations } from './support/axe.ts'
 import { expectSoundLayout } from './support/layout.ts'
 import { importServer } from './support/setup.ts'
 
@@ -285,5 +286,97 @@ test.describe('from a Tankstat backup', () => {
     await expect(page.getByRole('status').filter({ hasText: 'Import finished: 1 car.' })).toBeVisible({ timeout: 60_000 })
     const both = (await cars(page, server.url)).filter((c) => c.name === name)
     expect(both.map((c) => c.refuelingCount)).toEqual([2, 2])
+  })
+
+  // The Backups page with sign-in off (#349): everyone's, only a restore asks for the one-time code of the server's log. Here, after the
+  // imports: everyone is one person on this server, and a restore's run would hold their saves up. The full restore is not carried out.
+  test('with sign-in off the Backups page is in the menu, backs up, downloads, and a restore asks for the code', async ({ page, isMobile }) => {
+    const server = importServer()
+    await page.goto(server.url)
+    await pageLoaded(page)
+    if (isMobile) await page.getByRole('button', { name: 'Show menu' }).click()
+    const admin = page.getByRole('group', { name: 'Administration' })
+    await expect(admin.getByRole('link')).toHaveText(['Backups'])
+    await admin.getByRole('link', { name: 'Backups' }).click()
+    await expect(page.getByRole('heading', { level: 1, name: 'Backups' })).toBeVisible()
+    await expect(page.getByText(/^Sign-in is off, so the Server settings page is not available/)).toBeVisible()
+
+    await page.getByRole('button', { name: 'Back up now' }).click()
+    await expect(page.getByText(/^The last backup was written/)).toBeVisible({ timeout: 30_000 })
+    await expect(page.getByRole('button', { name: /^Restore the backup of/ })).toHaveCount(1)
+    await expectSoundLayout(page)
+    expect(await violations(page)).toEqual([])
+    const download = page.waitForEvent('download')
+    await page.getByRole('button', { name: /^Download/ }).click()
+    expect((await download).suggestedFilename()).toMatch(/^tankstat-backup-.*\.zip$/)
+
+    await page.getByRole('button', { name: /^Restore the backup of/ }).click()
+    const dialog = page.getByRole('alertdialog')
+    const code = dialog.getByRole('textbox', { name: 'Setup code' })
+    await expect(code).toHaveAccessibleDescription(/Restoring a backup from the app needs the one-time restore code/)
+    await code.fill('ABCD-EFGH-JKLM')
+    await expectSoundLayout(page)
+    const understood = dialog.getByRole('checkbox') // what this backup's restore can break, if anything
+    if (await understood.isVisible()) await understood.check()
+    await dialog.getByRole('button', { name: 'Restore and restart' }).click()
+    await expect(dialog.getByText("The one-time code from the server's log is needed.")).toBeVisible()
+    await dialog.getByRole('button', { name: 'Cancel' }).click()
+    await expect(dialog).toBeHidden()
+
+    await page.getByRole('button', { name: 'Make a key set…' }).click()
+    const keys = page.getByRole('dialog', { name: 'A key set for encrypted backups' })
+    await keys.getByRole('button', { name: 'Make the keys' }).click()
+    await expect(keys.getByText(/^Sign-in is off, so the app cannot save these\..*Backups__Encryption__Recipient=age1/s)).toBeVisible()
+    await expectSoundLayout(page)
+    await keys.getByRole('checkbox', { name: 'I have kept the passphrase in a safe place' }).check()
+    await keys.getByRole('button', { name: 'Done' }).click()
+    await expect(keys).toBeHidden()
+  })
+
+  test('with sign-in off a purged car comes back from a restore point with the code, and the bell says so', async ({ page }) => {
+    const server = importServer()
+    const name = `Golf ${tag()}`
+    const golf = (await api<{ addVehicle: { id: string } }>(page, server.url, 'mutation($i: AddVehicleInput!) { addVehicle(input: $i) { id } }', { i: { name, fuelType: 'PETROL' } })).addVehicle.id
+    await api(page, server.url, 'mutation($i: LogRefuelingInput!) { logRefueling(input: $i) { id } }', {
+      i: { vehicleId: golf, date: '2026-01-15', volume: 40, totalCost: 60, currency: 'EUR', odometer: 1000, isFullTank: true },
+    })
+    await page.goto(`${server.url}/admin/backups`)
+    await pageLoaded(page)
+    const rows = page.getByRole('link', { name: /^Restore cars from the backup of/ })
+    await expect(page.getByRole('heading', { name: 'Backups in the folder' })).toBeVisible()
+    const before = await rows.count()
+    await page.getByRole('button', { name: 'Back up now' }).click()
+    await expect(rows).toHaveCount(before + 1, { timeout: 30_000 })
+    await api(page, server.url, 'mutation($id: UUID!) { deleteVehicle(id: $id) { id } }', { id: golf })
+    await api(page, server.url, 'mutation { emptyTrash }')
+
+    await rows.first().click() // the newest first
+    const code = page.getByRole('textbox', { name: 'Setup code' })
+    await code.fill('ABCD-EFGH-JKLM')
+    await page.getByRole('button', { name: 'Open the backup' }).click()
+    await expect(page.getByText("The one-time code from the server's log is needed.")).toBeVisible()
+    await expectSoundLayout(page)
+    expect(await violations(page)).toEqual([])
+    await code.fill(server.code)
+    await page.getByRole('button', { name: 'Open the backup' }).click()
+
+    const card = page.getByRole('region', { name, exact: true })
+    await expect(card).toContainText('Not here any more.', { timeout: 30_000 })
+    await expect(page.getByText(/^Sign-in is off: a car that is gone comes back to its owner/)).toBeVisible()
+    await expect(page.getByRole('radiogroup')).toHaveCount(0) // nobody to pick
+    await expectSoundLayout(page)
+    await card.getByRole('checkbox', { name, exact: true }).check()
+    await page.getByRole('button', { name: 'Review' }).click()
+    await expect(page.getByText('It comes back whole to everyone: 1 refuelling, under their own ids, logged by who logged them.')).toBeVisible()
+    await expectSoundLayout(page)
+    await page.getByRole('button', { name: 'Restore 1 car' }).click()
+    await expect(page.getByText('Restore finished: 1 car.')).toBeVisible({ timeout: 60_000 })
+    await expect(page.getByText("It is everyone's again.")).toBeVisible()
+    await expectSoundLayout(page)
+
+    await page.goto(`${server.url}/vehicles/${golf}`)
+    await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
+    await page.getByRole('button', { name: /^Notifications, \d+ unread$/ }).click()
+    await expect(page.getByRole('dialog', { name: 'Notifications' }).getByText(new RegExp(`^Your restore finished: 1 car \\(${name}\\)\\.`))).toBeVisible()
   })
 })

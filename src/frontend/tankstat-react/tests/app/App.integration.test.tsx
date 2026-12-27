@@ -248,7 +248,9 @@ it('menu entries follow the user: no account/admin without a user, admin entry o
   server.use(sessionHandler('NONE', () => null), healthHandler, ...withBackend())
   const none = renderWithApollo(<App />, '/')
   await screen.findByRole('heading', { name: 'Your vehicles' })
-  expect(navLinks()).toEqual(['Home', 'Import', 'Notifications', 'Trash']) // the full vehicle list is an administrator feature
+  // The administration is for administrators; with sign-in off its group holds the Backups page alone (#349).
+  expect(navLinks()).toEqual(['Home', 'Import', 'Notifications', 'Trash', 'Backups'])
+  expect(within(screen.getByRole('group', { name: 'Administration' })).getAllByRole('link').map((l) => l.textContent)).toEqual(['Backups'])
   none.unmount()
 
   server.use(sessionHandler('STANDALONE', () => user({ isAdmin: true })))
@@ -258,6 +260,22 @@ it('menu entries follow the user: no account/admin without a user, admin entry o
   // The administrators' entries are a group of their own, under its heading.
   expect(within(screen.getByRole('group', { name: 'Administration' })).getAllByRole('link').map((l) => l.textContent)).toEqual(['Overview', 'People', 'Vehicles', 'Server settings', 'Backups'])
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+})
+
+it('with sign-in off the Backups page opens, and the other administration pages lead home (#349)', async () => {
+  stubViewport('desktop')
+  server.use(sessionHandler('NONE', () => null), healthHandler, ...withBackend(), graphql.query('Backups', () => HttpResponse.json({ errors: [{ message: 'Not here.' }] })))
+  const backups = renderWithApollo(<App />, '/admin/backups')
+  expect(await screen.findByRole('heading', { name: 'Backups' })).toBeInTheDocument()
+  backups.unmount()
+  const cars = renderWithApollo(<App />, '/admin/backups/restore')
+  expect(await screen.findByRole('heading', { name: 'Restore cars' })).toBeInTheDocument()
+  cars.unmount()
+  for (const page of ['/admin', '/admin/people', '/admin/vehicles', '/admin/settings']) {
+    const other = renderWithApollo(<App />, page)
+    await screen.findByRole('heading', { name: 'Your vehicles' })
+    other.unmount()
+  }
 })
 
 it('regular users get no administration entry; behind a proxy there is no sign out', async () => {

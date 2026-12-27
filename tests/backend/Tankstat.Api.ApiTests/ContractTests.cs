@@ -416,16 +416,35 @@ public class ContractTests
     [InlineData("mutation { holdBackup(file: \"tankstat-backup-20260101T000000Z.zip\", hold: false) }")]
     [InlineData("mutation { deleteBackup(file: \"tankstat-backup-20260101T000000Z.zip\") }")]
     [InlineData("{ backupDetails(file: \"tankstat-backup-20260101T000000Z.zip\") { file held } }")]
-    [InlineData("mutation { openCarRestore(file: \"tankstat-backup-20260101T000000Z.zip\") { token } }")]
-    [InlineData("{ restorePeople { id email } }")]
-    [InlineData("{ restoreCars(token: \"x\", skip: 0, take: 10) { total } }")]
-    [InlineData("{ myRestoreRun { id } }")]
-    public async Task HoldingReleasingDeletingOrOpeningABackup_IsRefused_WithoutAnAdministrator(string operation)
+    public async Task WithSignInOff_HoldingReleasingDeletingAndOpeningABackup_AreOpen(string operation)
     {
-        // The contract server runs with sign-in off, where no administrator exists: the server itself refuses these, whatever the page shows.
+        // The contract server runs with sign-in off, where the Backups page is open like the rest (#349): only the missing file is refused.
         var body = await Query(operation);
 
-        Assert.Equal("auth.adminRequired", body.GetProperty("errors")[0].GetProperty("extensions").GetProperty("key").GetString());
+        Assert.Equal("backup.notFound", body.GetProperty("errors")[0].GetProperty("extensions").GetProperty("key").GetString());
+    }
+
+    [Fact]
+    public async Task WithSignInOff_TheBackupsPageAnswers_AndAFullRestoreStillNeedsTheCode()
+    {
+        var overview = await Query("{ backups { folder restorePoints { file } run { running } settings { maxUploadMb passphraseMinLength } } }");
+        Assert.False(overview.TryGetProperty("errors", out _), overview.ToString());
+
+        var restore = await Query("mutation { restoreBackup(input: { file: \"tankstat-backup-20260101T000000Z.zip\" }) { file } }");
+        Assert.Equal("backup.codeRequired", restore.GetProperty("errors")[0].GetProperty("extensions").GetProperty("key").GetString());
+    }
+
+    [Fact]
+    public async Task WithSignInOff_RestoringCars_NeedsTheCodeToOpenAndToStart_AndNamesNobodysEmail()
+    {
+        async Task<string?> KeyOf(string operation) => (await Query(operation)).GetProperty("errors")[0].GetProperty("extensions").GetProperty("key").GetString();
+
+        Assert.Equal("backup.codeRequired", await KeyOf("mutation { openCarRestore(file: \"tankstat-backup-20260101T000000Z.zip\") { token } }"));
+        Assert.Equal("backup.codeRequired", await KeyOf("mutation { openCarRestore(file: \"tankstat-backup-20260101T000000Z.zip\", code: \"ABCD-EFGH-JKLM\") { token } }"));
+        Assert.Equal("backup.codeRequired", await KeyOf("mutation { startCarRestore(input: { token: \"x\", cars: [] }) { id } }"));
+        Assert.Equal("restore.expired", await KeyOf("{ restoreCars(token: \"x\", skip: 0, take: 10) { total } }"));
+        Assert.Equal(0, (await Query("{ restorePeople { id email } }")).GetProperty("data").GetProperty("restorePeople").GetArrayLength());
+        Assert.False((await Query("{ myRestoreRun { id } importRuns { id } }")).TryGetProperty("errors", out _));
     }
 
     [Fact]

@@ -3,6 +3,7 @@ using System.Security.Cryptography;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
+using Tankstat.Application.Auth;
 using Tankstat.Application.Backups;
 using Tankstat.Application.Imports;
 using Tankstat.Domain;
@@ -266,8 +267,9 @@ internal sealed class BackupImportSessions(
                 ? new UnpackLimits(o.MaxUploadBytes, o.MaxUploadBytes * TablesFactor)
                 : new UnpackLimits(Math.Max(session.Manifest.Sizes.Archive, new FileInfo(session.File).Length) + 1024 * 1024, session.Manifest.Sizes.Tables + 1024 * 1024);
             await BackupUnpack.VerifyChecksumAsync(session.File, session.Manifest, limits.ArchiveBytes, ct);
+            // The owners' e-mails are for an administrator's owner picker: never with sign-in off, where everyone reads the answer (#349).
             var database = await BackupScratchLoad.RunAsync(
-                session.File, session.Manifest, key, folder, limits, keepEmails: session.Origin == BackupFileOrigin.RestorePoint, ct);
+                session.File, session.Manifest, key, folder, limits, keepEmails: session.Origin == BackupFileOrigin.RestorePoint && session.UserId != Principal.Anonymous.Id, ct);
             ScratchCars cars;
             try
             {

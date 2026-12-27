@@ -22,6 +22,7 @@ import { ErrorMessage, SuccessMessage, WarningMessage } from '../messages.tsx'
 import { ProblemList } from './ProblemList.tsx'
 import { shortRecipient } from './recipient.ts'
 import { problemsOf } from './settingsText.ts'
+import { useSignInOff } from './useSignInOff.ts'
 
 type KeySet = PrepareBackupEncryptionMutation['prepareBackupEncryption']
 
@@ -34,7 +35,7 @@ export const Code = ({ children }: { children: ReactNode }) => (
 /**
  * A key set for encrypted backups: made on the server from a passphrase (or one made up), shown once, then set as two settings. On the
  * Backups page and on the setup's done screen, for the administrator the setup just made; `refresh` is the query of the page that shows
- * the recipient, asked again once the keys are in use; `passphraseMinLength` the server's `Backups:PassphraseMinLength`, from the same query.
+ * the recipient, asked again once the keys are in use (with sign-in off the app cannot save them: the two settings are only shown, #349); `passphraseMinLength` the server's `Backups:PassphraseMinLength`, from the same query.
  */
 export function EncryptionSetup({ recipient, passphraseMinLength, refresh }: { recipient: string | null; passphraseMinLength: number; refresh: DocumentNode }) {
   const { t } = useTranslation()
@@ -139,6 +140,8 @@ function KeySetShown({ keys, refresh, onLock }: { keys: KeySet; refresh: Documen
   const [saved, setSaved] = useState(false)
   // A made-up passphrase is typed back before its keys are used: proof it was written down, compared here only (a typed one came twice).
   const [typedBack, setTypedBack] = useState('')
+  const signInOff = useSignInOff() === true
+  const variables = `Backups__Encryption__Recipient=${keys.recipient}\nBackups__Encryption__Salt=${keys.salt}`
   const kept = !keys.generated || typedBack === keys.passphrase
   // The settings page's own save: the answer is that page as the server now has it, and the page here says which key it encrypts for.
   const [update, { loading: using, data: used, error: refused }] = useMutation(UpdateSystemSettingsDocument, {
@@ -175,12 +178,12 @@ function KeySetShown({ keys, refresh, onLock }: { keys: KeySet; refresh: Documen
           { label: t('admin.backups.identity'), value: <Code>{keys.identity}</Code> },
         ]}
       />
-      {keys.generated && !used && (
+      {keys.generated && !used && !signInOff && (
         <Field name="typedBack" label={t('admin.backups.typeBack')} hint={t('admin.backups.typeBackHint')}>
           <PasswordInput autoComplete="off" showLabel={t('forms.password.showPassphrase')} onChange={(e) => setTypedBack(e.target.value)} />
         </Field>
       )}
-      {used ? (
+      {signInOff ? null : used ? (
         <Box ref={inUse} tabIndex={-1}>
           <SuccessMessage>{t('admin.backups.keysInUse')}</SuccessMessage>
         </Box>
@@ -199,10 +202,20 @@ function KeySetShown({ keys, refresh, onLock }: { keys: KeySet; refresh: Documen
         ) : (
           <ErrorMessage error={refused} />
         ))}
-      <Typography variant="body2">{t('admin.backups.keysSettings')}</Typography>
-      <Box component="pre" sx={(theme) => ({ m: 0, p: 1.5, borderRadius: '8px', backgroundColor: theme.vars.palette.neutral.soft, whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: '0.85em' })}>
-        {`Backups__Encryption__Recipient=${keys.recipient}\nBackups__Encryption__Salt=${keys.salt}`}
-      </Box>
+      {signInOff ? (
+        <WarningMessage>
+          <Box component="span" sx={{ whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
+            {t('admin.backups.keysNotSaved', { variables: `\n${variables}` })}
+          </Box>
+        </WarningMessage>
+      ) : (
+        <>
+          <Typography variant="body2">{t('admin.backups.keysSettings')}</Typography>
+          <Box component="pre" sx={(theme) => ({ m: 0, p: 1.5, borderRadius: '8px', backgroundColor: theme.vars.palette.neutral.soft, whiteSpace: 'pre-wrap', wordBreak: 'break-all', fontSize: '0.85em' })}>
+            {variables}
+          </Box>
+        </>
+      )}
       <FormControlLabel control={<Checkbox checked={saved} onChange={(e) => setSaved(e.target.checked)} />} label={t('admin.backups.keysSaved')} />
       <DialogButtons>
         <DialogCancel label={t('admin.backups.keysDone')} disabled={!saved || using} />

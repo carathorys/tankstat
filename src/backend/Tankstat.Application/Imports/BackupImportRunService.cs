@@ -1,6 +1,7 @@
 using Microsoft.Extensions.Logging;
 using Tankstat.Application.Access;
 using Tankstat.Application.Auth;
+using Tankstat.Application.Backups;
 using Tankstat.Application.Runs;
 using Tankstat.Application.Users;
 using Tankstat.Domain;
@@ -14,7 +15,7 @@ namespace Tankstat.Application.Imports;
 /// server's queue (<see cref="IBackupImportRunner"/>): one run at a time on the instance, the others wait in line.
 /// </summary>
 public sealed class BackupImportRunService(
-    AccessService access, BackupImportService imports, IBackupImportSessions sessions, IImportTargetReader targets, BackupImportRules rules, BackupMediaWork media,
+    AccessService access, BackupAccess backups, BackupImportService imports, IBackupImportSessions sessions, IImportTargetReader targets, BackupImportRules rules, BackupMediaWork media,
     IImportRunRepository runs, IBackupImportRunner runner, IRunScope scope, IUserRepository users, ImportRunNotifier notifier, TimeProvider clock,
     ILogger<BackupImportRunService> logger)
 {
@@ -123,16 +124,18 @@ public sealed class BackupImportRunService(
         {
             var owner = await users.FindByIdAsync(target.OwnerId, ct);
             return (new RestoreCarReview(RestoreCarState.Here, target.OwnerId, owner?.DisplayName, [], []),
-                new RestoreMedia(async (id, token) => await users.FindByIdAsync(id, token) is { } u && await access.LogLevelOfAsync(u.Id, u.IsAdmin, target, token) >= Domain.Access.AccessLevel.View));
+                new RestoreMedia(async (id, token) => me.IsAnonymous && id == me.Id || await users.FindByIdAsync(id, token) is { } u && await access.LogLevelOfAsync(u.Id, u.IsAdmin, target, token) >= Domain.Access.AccessLevel.View));
         }
         // A disabled account counts as none, as the run and the owner picker count it: the administrator picks who gets the car.
         var backupOwner = await users.FindByIdAsync(car.OwnerId, ct) is { IsDisabled: false } enabled ? enabled : null;
-        var state = backupOwner is null ? RestoreCarState.OwnerGone : RestoreCarState.Gone;
+        // With sign-in off (#349) a car nobody has an account for is everyone's, the anonymous user's, who has no account to look up.
+        var everyones = me.IsAnonymous && backupOwner is null;
+        var state = backupOwner is null && !(everyones && car.OwnerId == me.Id) ? RestoreCarState.OwnerGone : RestoreCarState.Gone;
         var ownerId = backupOwner?.Id ?? choice.OwnerId ?? me.Id;
-        var chosen = backupOwner ?? await users.FindByIdAsync(ownerId, ct) ?? throw new NotFoundException("user.notFound", $"User {ownerId} does not exist.", new { Id = ownerId });
+        var chosen = everyones ? null : backupOwner ?? await users.FindByIdAsync(ownerId, ct) ?? throw new NotFoundException("user.notFound", $"User {ownerId} does not exist.", new { Id = ownerId });
         var (back, gone) = (new List<string>(), new List<string>());
         var granted = new HashSet<Guid>();
-        foreach (var grant in data.Grants.Where(g => g.GranteeId != chosen.Id))
+        foreach (var grant in data.Grants.Where(g => g.GranteeId != ownerId))
             if (await users.FindByIdAsync(grant.GranteeId, ct) is { } user)
             {
                 back.Add(user.DisplayName);
@@ -140,9 +143,9 @@ public sealed class BackupImportRunService(
             }
             else gone.Add(grant.Name ?? "");
         // The car as it will be (not saved): its owner, and its grants as they come back.
-        var standIn = Domain.Vehicles.Vehicle.Create(chosen.Id, car.Name, null, car.FuelType, car.Units, car.Id);
-        return (new RestoreCarReview(state, chosen.Id, chosen.DisplayName, back, gone),
-            new RestoreMedia(async (id, token) => await users.FindByIdAsync(id, token) is { } u
+        var standIn = Domain.Vehicles.Vehicle.Create(ownerId, car.Name, null, car.FuelType, car.Units, car.Id);
+        return (new RestoreCarReview(state, ownerId, chosen?.DisplayName, back, gone),
+            new RestoreMedia(async (id, token) => me.IsAnonymous && id == me.Id || await users.FindByIdAsync(id, token) is { } u
                 && (granted.Contains(u.Id) || await access.LogLevelOfAsync(u.Id, u.IsAdmin, standIn, token) >= Domain.Access.AccessLevel.View)));
     }
 
@@ -258,10 +261,10 @@ public sealed class BackupImportRunService(
         return await runs.LatestOfAsync(me.Id, ct, kind) is { } run ? await ViewOfAsync(run, me, ct) : null;
     }
 
-    /// <summary>For administrators: every run that goes or waits, the oldest first, without their reports.</summary>
+    /// <summary>For the Backups page: every run that goes or waits, the oldest first, without their reports.</summary>
     public async Task<IReadOnlyList<ImportRunView>> ActiveAsync(CancellationToken ct)
     {
-        var me = await access.RequireAdminAsync(ct);
+        var me = await backups.RequireAsync(ct);
         var active = await runs.ListActiveAsync(ct);
         var views = new List<ImportRunView>();
         foreach (var run in active) views.Add(await ViewOfAsync(run, me, ct, active)); // the line is read once, not again for every run in it
@@ -294,9 +297,11 @@ public sealed class BackupImportRunService(
 
     private async Task<(Principal Me, IBackupCars File)> FileAsync(string token, CancellationToken ct, bool restore = false)
     {
-        var me = restore ? await access.RequireAdminAsync(ct) : await imports.RequireImporterAsync(ct);
+        var me = restore ? await backups.RequireAsync(ct) : await imports.RequireImporterAsync(ct);
         // A restore keeps ids, owners and creators: only from a restore point of the server's own (the owner's decision on #334), never an upload.
         if (restore && sessions.Find(me.Id, token) is { Origin: not BackupFileOrigin.RestorePoint }) throw CarRestoreService.Expired();
+        // Nor is a restore point a source for an import: with sign-in off its token is everyone's, and only the restore asks for the code (#349).
+        if (!restore && sessions.Find(me.Id, token) is { Origin: BackupFileOrigin.RestorePoint }) throw new DomainException("import.expired", "This import has expired. Choose the file again.");
         return (me, sessions.Cars(me.Id, token) ?? throw (restore ? CarRestoreService.Expired() : new DomainException("import.expired", "This import has expired. Choose the file again.")));
     }
 
@@ -308,8 +313,9 @@ public sealed class BackupImportRunService(
         var ahead = run.State == ImportRunState.Waiting ? (active ?? await runs.ListActiveAsync(ct)).Count(r => r.Id != run.Id && (r.State == ImportRunState.Running || r.QueuedAt < run.QueuedAt)) : 0;
         var plan = ImportRunJson.Read<ImportRunPlan>(run.Plan) ?? new ImportRunPlan([]);
         var progress = runner.ProgressOf(run.Id) ?? new ImportRunProgress(Math.Min(run.DoneCars + 1, run.Cars), run.Cars, run.DoneEntries, run.Entries);
+        // The anonymous user (sign-in off) is nobody by name: the page says "someone" in its own language (#349).
         return new ImportRunView(
-            run.Id, run.Kind, run.StartedById, mine ? viewer.DisplayName : (await users.FindByIdAsync(run.StartedById, ct))?.DisplayName, run.State, run.Failure, run.CancelledById,
+            run.Id, run.Kind, run.StartedById, mine ? viewer.IsAnonymous ? null : viewer.DisplayName : (await users.FindByIdAsync(run.StartedById, ct))?.DisplayName, run.State, run.Failure, run.CancelledById,
             run.QueuedAt, run.StartedAt, run.EndedAt, ahead, progress, plan, mine ? ImportRunJson.Read<ImportRunReport>(run.Report) : null,
             mine && runner.SessionOf(run.Id) is not null);
     }

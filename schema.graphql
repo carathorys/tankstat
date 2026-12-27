@@ -268,7 +268,8 @@ type Mutation {
   startBackupImport(input: StartBackupImportInput!): ImportRunInfo!
     @cost(weight: "10")
   cancelImportRun(id: UUID!): Boolean! @cost(weight: "10")
-  openCarRestore(file: String!): BackupImportInfo! @cost(weight: "10")
+  openCarRestore(file: String!, code: String): BackupImportInfo!
+    @cost(weight: "10")
   submitCarRestoreKey(input: CarRestoreKeyInput!): BackupImportInfo!
     @cost(weight: "10")
   startCarRestore(input: StartCarRestoreInput!): ImportRunInfo!
@@ -2263,6 +2264,7 @@ input StartBackupImportInput {
 input StartCarRestoreInput {
   token: String!
   cars: [ImportCarChoiceInput!]!
+  code: String
 }
 
 input StartExportInput {

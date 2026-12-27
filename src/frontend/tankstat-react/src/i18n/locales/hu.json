@@ -158,7 +158,8 @@
       "EXPORT_FAILED": "Az exportodat nem sikerült elkészíteni. Semmi nem maradt meg.",
       "CARS_EXPORTED_one": "{{actor}} {{count}} autót exportált: {{names}}.",
       "CARS_EXPORTED_other": "{{actor}} {{count}} autót exportált: {{names}}."
-    }
+    },
+    "someone": "Valaki"
   },
   "status": {
     "healthy": "Működik",
@@ -833,7 +834,10 @@
       },
       "releaseHold": "Feloldás",
       "releaseHoldAria": "A(z) {{made}} mentés megtartásának feloldása ({{file}})",
-      "restoreCarsAria": "Autók visszaállítása a(z) {{made}}-i mentésből ({{file}})"
+      "restoreCarsAria": "Autók visszaállítása a(z) {{made}}-i mentésből ({{file}})",
+      "codeWhere": "A napló „Restoring a backup from the app needs the one-time restore code” kezdetű sorában találod (Dockerrel: docker logs és a konténer neve). Minden indítás újat ír, ezért a legutóbbit használd.",
+      "settingsElsewhere": "A bejelentkezés ki van kapcsolva, ezért a Szerverbeállítások oldal nem érhető el: ezeket az alkalmazás beállításfájljában vagy a környezetben lehet módosítani.",
+      "keysNotSaved": "A bejelentkezés ki van kapcsolva, így az alkalmazás nem tudja elmenteni ezeket. Tedd őket a beállításfájlba vagy a környezetbe: {{variables}}"
     },
     "imports": {
       "title": "Importálások",
@@ -844,7 +848,8 @@
       "cancelled": "Az importálás megszakítva.",
       "restoreRunning": "{{name}} {{time}} óta futó visszaállítása ({{cars}} autó, {{done}}/{{total}} bejegyzés).",
       "restoreWaiting": "{{name}} {{time}} óta váró visszaállítása ({{cars}} autó).",
-      "restoreCancelled": "A visszaállítás megszakítva."
+      "restoreCancelled": "A visszaállítás megszakítva.",
+      "someone": "Valaki"
     }
   },
   "errors": {
@@ -1788,7 +1793,9 @@
       "page": "{{page}}. oldal / {{pages}}",
       "back": "Vissza",
       "review": "Áttekintés",
-      "nothingChosen": "Válassz legalább egy visszaállítandó fajtát a(z) {{car}} autóhoz, vagy hagyd ki az autót."
+      "nothingChosen": "Válassz legalább egy visszaállítandó fajtát a(z) {{car}} autóhoz, vagy hagyd ki az autót.",
+      "signInOff": "A bejelentkezés ki van kapcsolva: egy eltűnt autó a mentés szerinti tulajdonosához kerül vissza, ha az a fiók még létezik, különben mindenkié lesz. A csengő jelzi, ha a visszaállítás elkészült.",
+      "nobodys": "Nincs tulajdonosa (kikapcsolt bejelentkezéssel vették fel)"
     },
     "review": {
       "missing": "{{list}} hiányzik, és visszakerül a saját azonosítójával, azzal, aki rögzítette.",
@@ -1800,7 +1807,9 @@
       "refused": "A mai szabályok szerint el nem fogadott bejegyzések kimaradnak, és a jelentésben szerepelnek.",
       "told": "{{names}} és mindenki, akivel az autóik meg vannak osztva, utána értesítést kap.",
       "start_one": "{{count}} autó visszaállítása",
-      "start_other": "{{count}} autó visszaállítása"
+      "start_other": "{{count}} autó visszaállítása",
+      "wholeEveryone": "Egészében visszakerül, és mindenkié lesz: {{list}}, a saját azonosítójukkal, azzal, aki rögzítette.",
+      "ownerStays": "A tulajdonosa marad, aki ma."
     },
     "report": {
       "again": "Újra {{owner}} autója.",
@@ -1808,7 +1817,8 @@
       "access_other": "{{count}} személy hozzáférése tért vissza.",
       "goneAccess": "{{names}} is hozzáfért, de már nincs fiókja.",
       "peopleLeftOut_one": "{{count}} saját diagram vagy irányítópult kimaradt: a gazdájának nincs itt fiókja, vagy nem látja az autót.",
-      "peopleLeftOut_other": "{{count}} saját diagram vagy irányítópult kimaradt: a gazdájuknak nincs itt fiókja, vagy nem látja az autót."
+      "peopleLeftOut_other": "{{count}} saját diagram vagy irányítópult kimaradt: a gazdájuknak nincs itt fiókja, vagy nem látja az autót.",
+      "againEveryone": "Újra mindenkié."
     },
     "tyres": {
       "inTrash": "Itt a kukában van: ott marad.",
@@ -1831,7 +1841,8 @@
         "titleOf": "Törlöd és lecseréled {{owner}} {{car}} autójában? · {{n}}/{{count}}",
         "text": "A(z) {{car}} tulajdonosa {{owner}}. A jelenlegi {{list}} véglegesen törlődik, és a mentés adatai kerülnek a helyére.",
         "undone": "Ez nem vonható vissza, és a kukába sem kerül. {{owner}} és mindenki, akivel az autó meg van osztva, értesítést kap.",
-        "confirm": "Törlés és visszaállítás"
+        "confirm": "Törlés és visszaállítás",
+        "textEveryone": "A(z) {{car}} jelenlegi adatai ({{list}}) véglegesen törlődnek, és a mentés adatai kerülnek a helyükre."
       },
       "newCar": "Az egészében visszatérő autónak nincs mihez hasonlítani: minden fajta egészében tér vissza, vagy egyáltalán nem.",
       "noLinks": "A szervizlátogatások kapcsolat nélkül térnek vissza: a kiadások és a rendszeres kiadások nem mindkettő kerül vissza.",

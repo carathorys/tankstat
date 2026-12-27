@@ -325,7 +325,7 @@ public sealed class ImportRunQueries
         [Service] IOptionsSnapshot<Tankstat.Application.Runs.RunOptions> runs, CancellationToken ct) =>
         await imports.MineAsync(ct) is { } v ? ImportRunInfo.From(v, (await access.RequirePrincipalAsync(ct)).Id, v.FileKept ? runner.SessionOf(v.Id) : null, runs.Value.LimitMinutes) : null;
 
-    /// <summary>For administrators: every import that goes or waits, the oldest first.</summary>
+    /// <summary>For the Backups page: every import that goes or waits, the oldest first.</summary>
     public async Task<IReadOnlyList<ImportRunInfo>> GetImportRuns([Service] BackupImportRunService imports, [Service] AccessService access,
         [Service] IOptionsSnapshot<Tankstat.Application.Runs.RunOptions> runs, CancellationToken ct)
     {

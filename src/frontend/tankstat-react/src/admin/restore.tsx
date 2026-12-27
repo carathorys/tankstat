@@ -21,7 +21,9 @@ import { ErrorMessage, WarningMessage } from '../messages.tsx'
 import { navigation } from '../navigation.ts'
 import { classifyFailure } from '../offline/errors.ts'
 import { PROBE_TIMEOUT_MS, withDeadline } from '../offline/runtime.ts'
+import { RestoreCodeField } from './RestoreCodeField.tsx'
 import { restoreRisks, type RestoreRisk } from './restoreRisks.ts'
+import { useSignInOff } from './useSignInOff.ts'
 
 /** How often the page asks how a backup that is being written is getting on, and whether the server is back after a restore. */
 export const BACKUP_POLL_MS = 2_000
@@ -35,7 +37,8 @@ type RestoreTarget = RestoreTargetFieldsFragment
 /**
  * The confirmation of a restore, opened by its row's button, with the passphrase (or the identity) of an encrypted backup. It names the
  * file as well as the time, since two backups can share a minute (a copy of one, a safety net written just after it). Nothing is written
- * when the key is wrong. `code`: the one-time code from the server's log, while the setup waits (no administrator exists to ask).
+ * when the key is wrong. `code`: the one-time code from the server's log, while the setup waits (no administrator exists to ask); with
+ * sign-in off and none given, the form asks for it (#349).
  */
 export function RestoreDialog({
   point,
@@ -138,6 +141,7 @@ function RestoreForm({
   const [restoreBackup] = useMutation(RestoreBackupDocument, { fetchPolicy: 'no-cache' })
   const [key, setKey] = useState<'passphrase' | 'identity'>('passphrase')
   const [error, setError] = useState<unknown>()
+  const asksCode = useSignInOff() === true && !code
   const risks = restoreRisks(point)
   const refused = risks.some((r) => r.tier === 'blocker')
   const risky = risks.some((r) => r.tier === 'risk')
@@ -146,7 +150,9 @@ function RestoreForm({
 
   const submit = async (e: FormEvent<HTMLFormElement>) => {
     e.preventDefault()
-    const secret = String(new FormData(e.currentTarget).get('secret') ?? '')
+    const form = new FormData(e.currentTarget)
+    const secret = String(form.get('secret') ?? '')
+    const oneTimeCode = asksCode ? String(form.get('code') ?? '').trim() : code
     onBusy(true)
     setError(undefined)
     try {
@@ -156,7 +162,7 @@ function RestoreForm({
             file: point.file,
             passphrase: point.encrypted && key === 'passphrase' ? secret : null,
             identity: point.encrypted && key === 'identity' ? secret.trim() : null,
-            ...(code ? { code } : {}),
+            ...(oneTimeCode ? { code: oneTimeCode } : {}),
           },
         },
       })
@@ -177,6 +183,7 @@ function RestoreForm({
     <Form onSubmit={(e) => void submit(e)} refusal={error}>
       <Stack sx={{ gap: 1.5 }}>
         <RestoreSettingsNote point={point} risks={risks} />
+        {asksCode && <RestoreCodeField />}
         {point.encrypted && (
           <>
             <Segmented
@@ -207,7 +214,7 @@ function RestoreForm({
         )}
         {error !== undefined && <ErrorMessage error={error} />}
         <DialogButtons>
-          <DialogCancel autoFocus={!point.encrypted || refused} disabled={busy} />
+          <DialogCancel autoFocus={(!point.encrypted && !asksCode) || refused} disabled={busy} />
           <Button type="submit" color="error" loading={busy} disabled={refused || (risky && !understood)}>
             {t('admin.backups.restoreConfirm')}
           </Button>

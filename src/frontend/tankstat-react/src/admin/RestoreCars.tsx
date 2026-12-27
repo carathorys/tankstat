@@ -1,3 +1,4 @@
+import { NetworkStatus } from '@apollo/client'
 import { useApolloClient, useMutation, useQuery } from '@apollo/client/react'
 import Button from '@mui/material/Button'
 import Card from '@mui/material/Card'
@@ -21,7 +22,9 @@ import { LabeledSelect } from '../components/UnitSelect.tsx'
 import { Field } from '../forms/Field.tsx'
 import { FieldInput } from '../forms/FieldInput.tsx'
 import { Form } from '../forms/Form.tsx'
+import { refusalOf } from '../forms/refusals.ts'
 import {
+  BackupDetailsDocument,
   CarRestoreDocument,
   EndCarRestoreDocument,
   ImportRunDocument,
@@ -48,6 +51,8 @@ import { ReviewCard, RunView, RUN_POLL_MS } from '../pages/import/BackupImport.t
 import { KindsDisclosure, ReplaceConfirmations, type Replacement } from '../pages/import/BackupKinds.tsx'
 import { defaultKinds, defaultMedia, defaultTyres, kindsInput, mediaInput, nothingChosen, replaces, tyresInput, type Kind, type Kinds, type MediaChoice, type TyreChoice } from '../pages/import/backupKinds.ts'
 import { active, RestoreMode } from '../pages/import/importMode.ts'
+import { RestoreCodeField } from './RestoreCodeField.tsx'
+import { useSignInOff } from './useSignInOff.ts'
 
 type Step = 'key' | 'cars' | 'review' | 'done'
 const STEPS: Step[] = ['key', 'cars', 'review', 'done']
@@ -90,10 +95,17 @@ const toInput = (choices: Record<string, Choice>, names: Record<string, string> 
     }))
 
 /**
+ * Whether a query's first answer (for its variables) is still awaited. One asked again, as every active query is once the connection is
+ * back, keeps the step as it is: a spinner in its place would empty what was typed in it.
+ */
+const firstAnswer = (status: NetworkStatus) => status === NetworkStatus.loading || status === NetworkStatus.setVariables
+
+/**
  * *Backups › Restore cars* (#340): an administrator puts chosen cars of a restore point back as they were, under their own ids, to their
  * owners. Key (skipped for a plain backup), Cars, Review, Done; the run and its report are the import's (#337), worded for a restore. The
  * restore point comes by `?file=`; its run's report, from the notification, by `?run=`. The page's import pieces run in the restore's
- * mode (`RestoreMode`): its queries and its words.
+ * mode (`RestoreMode`): its queries and its words. With sign-in off (#349) the Key step asks for the one-time code first; the page keeps
+ * it in its memory only and sends it again with the start.
  */
 export function RestoreCarsPage({ pollMs = RUN_POLL_MS, openingPollMs = OPENING_POLL_MS }: { pollMs?: number; openingPollMs?: number }) {
   const { t } = useTranslation()
@@ -108,11 +120,12 @@ export function RestoreCarsPage({ pollMs = RUN_POLL_MS, openingPollMs = OPENING_
   const [choices, setChoices] = useState<Record<string, Choice>>({})
   const [run, setRun] = useState<ImportRunFieldsFragment>()
   const [left, setLeft] = useState(false)
+  const [code, setCode] = useState<string>()
 
   // A run of the administrator's that goes or waits when the page opens, or the one its notification names, is shown first.
   const kept = asked !== null ? byId.data?.importRun : mine.data?.myRestoreRun
   const found = run ?? (left ? undefined : kept && (asked !== null || active(kept)) ? kept : undefined)
-  const waiting = (asked !== null ? byId.loading : mine.loading) && !run
+  const waiting = firstAnswer((asked !== null ? byId : mine).networkStatus) && !run
   const backupOf = status?.file?.createdAt ?? found?.backupOf
   const title = backupOf ? t('restore.title', { date: date(backupOf.slice(0, 10)) }) : t('restore.pageTitle')
   usePageTitle(title)
@@ -169,6 +182,7 @@ export function RestoreCarsPage({ pollMs = RUN_POLL_MS, openingPollMs = OPENING_
             file={file ?? ''}
             status={status}
             pollMs={openingPollMs}
+            onCode={setCode}
             onStatus={(next) => {
               setStatus(next)
               if (next.state === 'OPENED') setStep('cars')
@@ -181,6 +195,8 @@ export function RestoreCarsPage({ pollMs = RUN_POLL_MS, openingPollMs = OPENING_
             token={status.token}
             choices={choices}
             onChoices={setChoices}
+            code={code}
+            onCode={setCode}
             onBack={() => setStep('cars')}
             onStarted={(started) => {
               setLeft(false)
@@ -216,11 +232,13 @@ function KeyStep({
   file,
   status,
   pollMs,
+  onCode,
   onStatus,
 }: {
   file: string
   status: BackupImportFieldsFragment | undefined
   pollMs: number
+  onCode: (code: string) => void
   onStatus: (status: BackupImportFieldsFragment) => void
 }) {
   const { t } = useTranslation()
@@ -232,9 +250,14 @@ function KeyStep({
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<unknown>()
   const started = useRef(false)
+  const signInOff = useSignInOff()
+  // With sign-in off the code opens it: asked beside the key, so whether there is one is asked first (its opening says so if this fails).
+  const asksCode = signInOff === true && !status
+  const details = useQuery(BackupDetailsDocument, { variables: { file }, fetchPolicy: 'network-only', skip: !asksCode })
+  const asksKey = status ? status.state === 'NEEDS_KEY' : asksCode && (details.data ?? details.previousData)?.backupDetails.encrypted === true
 
-  /** Asks until the server is done opening; what it says then is the step's. */
-  async function settle(first: BackupImportFieldsFragment) {
+  /** Asks until the server is done opening. */
+  async function opened(first: BackupImportFieldsFragment) {
     let now = first
     while (now.state === 'OPENING') {
       await new Promise((resolve) => setTimeout(resolve, pollMs))
@@ -242,12 +265,15 @@ function KeyStep({
       if (!data) throw new Error('No answer.')
       now = data.carRestore
     }
-    onStatus(now)
+    return now
   }
 
-  // The restore point opens as the page comes (a plain one goes straight on to its cars).
+  /** What the server says once it is done opening is the step's. */
+  const settle = async (first: BackupImportFieldsFragment) => onStatus(await opened(first))
+
+  // For an administrator the restore point opens as the page comes (a plain one goes straight on to its cars).
   useEffect(() => {
-    if (started.current || status) return
+    if (started.current || status || signInOff !== false) return
     started.current = true
     setBusy(true)
     void open({ variables: { file } })
@@ -255,18 +281,48 @@ function KeyStep({
       .catch(setError)
       .finally(() => setBusy(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [file])
+  }, [file, signInOff])
+
+  // A passphrase is taken as typed (spaces too, as the full restore sends it); only an identity is trimmed.
+  const sendKey = async (token: string, typed: string) =>
+    (await submit({ variables: { input: { token, passphrase: key === 'passphrase' ? typed : null, identity: key === 'identity' ? typed.trim() : null } } })).data?.submitCarRestoreKey
+
+  /** With sign-in off: opens it with the code, then with the key typed beside it. */
+  async function openWithCode(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault()
+    const form = new FormData(e.currentTarget)
+    const code = String(form.get('code') ?? '').trim()
+    const typed = String(form.get('secret') ?? '')
+    if (!code) return
+    setBusy(true)
+    setError(undefined)
+    let now: BackupImportFieldsFragment | undefined
+    try {
+      const { data } = await open({ variables: { file, code } })
+      if (!data) return
+      onCode(code)
+      now = await opened(data.openCarRestore)
+      if (now.state === 'NEEDS_KEY' && typed.trim()) {
+        const keyed = await sendKey(now.token, typed)
+        if (keyed) now = await opened(keyed)
+      }
+    } catch (err) {
+      setError(err)
+    } finally {
+      if (now) onStatus(now)
+      setBusy(false)
+    }
+  }
 
   async function tryKey(e: FormEvent<HTMLFormElement>) {
     e.preventDefault()
-    // A passphrase is taken as typed (spaces too, as the full restore sends it); only an identity is trimmed.
     const typed = String(new FormData(e.currentTarget).get('secret') ?? '')
     if (!status || !typed.trim()) return
     setBusy(true)
     setError(undefined)
     try {
-      const { data } = await submit({ variables: { input: { token: status.token, passphrase: key === 'passphrase' ? typed : null, identity: key === 'identity' ? typed.trim() : null } } })
-      if (data) await settle(data.submitCarRestoreKey)
+      const keyed = await sendKey(status.token, typed)
+      if (keyed) await settle(keyed)
     } catch (err) {
       setError(err)
     } finally {
@@ -275,6 +331,7 @@ function KeyStep({
   }
 
   const refusal = status?.state === 'ENDED' && status.refusal ? new ApiError(status.refusal.key, (status.refusal.args ?? {}) as Record<string, unknown>, '', 400) : undefined
+  if (asksCode && firstAnswer(details.networkStatus)) return <Loading />
   return (
     <Stack sx={{ gap: 2, alignItems: 'flex-start' }}>
       {(busy || status?.state === 'OPENING') && (
@@ -283,8 +340,11 @@ function KeyStep({
           <LinearProgress aria-hidden />
         </Stack>
       )}
-      {status?.state === 'NEEDS_KEY' && (
-        <Form onSubmit={(e) => void tryKey(e)} style={{ display: 'contents' }}>
+      {(asksCode || asksKey) && (
+        <Form onSubmit={(e) => void (asksCode ? openWithCode(e) : tryKey(e))} style={{ display: 'contents' }}>
+          {asksCode && <RestoreCodeField disabled={busy} />}
+          {asksKey && (
+            <>
           <Typography variant="body2">{t('restore.key.intro')}</Typography>
           <Segmented
             label={t('admin.backups.keyKind')}
@@ -301,10 +361,12 @@ function KeyStep({
             required
             label={key === 'passphrase' ? t('admin.backups.passphrase') : t('admin.backups.identity')}
             hint={key === 'passphrase' ? t('admin.backups.passphraseHint') : t('admin.backups.identityHint')}
-            refusal={status.wrongKey ? { text: errorText(new ApiError('backup.wrongKey', {}, '', 400)), token: status } : undefined}
+            refusal={status?.wrongKey ? { text: errorText(new ApiError('backup.wrongKey', {}, '', 400)), token: status } : undefined}
           >
             <PasswordInput autoComplete="off" disabled={busy} showLabel={key === 'passphrase' ? t('forms.password.showPassphrase') : t('forms.password.showSecret')} />
           </Field>
+            </>
+          )}
           <Button size="large" type="submit" disabled={busy}>
             {t('restore.key.open')}
           </Button>
@@ -328,6 +390,7 @@ function CarsStep({ token, choices, onChoices, onNext }: { token: string; choice
     fetchPolicy: 'network-only',
   })
   const data = (cars.data ?? cars.previousData)?.restoreCars
+  const signInOff = useSignInOff() === true
   const picked = Object.values(choices).filter((c) => c.picked)
   const problem = (c: Choice) => (c.offer.state !== 'HERE' && nothingChosen(c.kinds, c.tyres) ? t('restore.cars.nothingChosen', { car: c.offer.car.name }) : null)
   const ready = picked.length > 0 && picked.every((c) => problem(c) === null)
@@ -338,6 +401,7 @@ function CarsStep({ token, choices, onChoices, onNext }: { token: string; choice
   const set = (offer: Offer, change: Partial<Choice>) => onChoices({ ...choices, [offer.car.id]: { ...(choices[offer.car.id] ?? fresh(offer)), offer, ...change } })
   return (
     <Stack sx={{ gap: 2, alignItems: 'stretch' }}>
+      {signInOff && <Typography variant="body2">{t('restore.cars.signInOff')}</Typography>}
       <Stack direction={{ xs: 'column', md: 'row' }} sx={{ gap: 1.5, alignItems: { md: 'flex-end' } }}>
         <Field name="search" label={t('restore.cars.search')}>
           <FieldInput
@@ -356,7 +420,7 @@ function CarsStep({ token, choices, onChoices, onNext }: { token: string; choice
             setOwner(next)
             setPage(0)
           }}
-          options={[{ value: '', label: t('restore.cars.everyone') }, ...data.owners.map((o) => ({ value: o.id, label: o.name ?? '' }))]}
+          options={[{ value: '', label: t('restore.cars.everyone') }, ...data.owners.map((o) => ({ value: o.id, label: o.name || t('restore.cars.nobodys') }))]}
         />
       </Stack>
       <Typography variant="body2" role="status">
@@ -394,6 +458,7 @@ function CarsStep({ token, choices, onChoices, onNext }: { token: string; choice
 function CarCard({ token, offer, choice, problem, onChange }: { token: string; offer: Offer; choice: Choice; problem: string | null; onChange: (change: Partial<Choice>) => void }) {
   const { t, i18n } = useTranslation()
   const heading = useId()
+  const signInOff = useSignInOff() // then nobody is picked: the server decides whose it is
   const { car } = offer
   const list = (items: string[]) => new Intl.ListFormat(validLocale(i18n.language, i18n.resolvedLanguage), { type: 'conjunction' }).format(items)
   const missing = list(
@@ -435,7 +500,8 @@ function CarCard({ token, offer, choice, problem, onChange }: { token: string; o
             <strong>{t('restore.cars.inTrash')}</strong>
           </Typography>
         )}
-        {offer.state === 'OWNER_GONE' && <OwnerPicker offer={offer} ownerId={choice.ownerId} onOwner={(ownerId) => onChange({ ownerId })} />}
+        {offer.state === 'OWNER_GONE' && car.ownerName && <Typography variant="body2">{t('restore.cars.ownerGone', { name: car.ownerName })}</Typography>}
+        {offer.state === 'OWNER_GONE' && signInOff === false && <OwnerPicker offer={offer} ownerId={choice.ownerId} onOwner={(ownerId) => onChange({ ownerId })} />}
         {choice.picked && offer.state !== 'IN_TRASH' && (
           <KindsDisclosure
             token={token}
@@ -476,7 +542,6 @@ function OwnerPicker({ offer, ownerId, onOwner }: { offer: Offer; ownerId: strin
   }, [people.data, me?.id, offer.sameEmailUserId])
   return (
     <Stack sx={{ gap: 0.5 }}>
-      <Typography variant="body2">{t('restore.cars.ownerGone', { name: offer.car.ownerName ?? '' })}</Typography>
       <Typography id={label} variant="body2" sx={{ fontWeight: 'fontWeightBold' }}>
         {t('restore.cars.whoGets')}
       </Typography>
@@ -500,11 +565,16 @@ function OwnerPicker({ offer, ownerId, onOwner }: { offer: Offer; ownerId: strin
 function ReviewStep({
   token,
   choices,
+  code,
+  onCode,
   onChoices,
   onBack,
   onStarted,
 }: {
   token: string
+  /** With sign-in off the one-time code the restore point was opened with. */
+  code: string | undefined
+  onCode: (code: string) => void
   choices: Record<string, Choice>
   onChoices: (next: Record<string, Choice>) => void
   onBack: () => void
@@ -515,6 +585,7 @@ function ReviewStep({
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const compared = useMemo(() => JSON.parse(asked) as ReturnType<typeof toInput>, [asked])
   const [confirming, setConfirming] = useState(false)
+  const codeForm = useId()
   const review = useQuery(RestoreReviewDocument, { variables: { token, cars: compared }, fetchPolicy: 'network-only' })
   const [start, started] = useMutation(StartCarRestoreDocument)
 
@@ -548,8 +619,10 @@ function ReviewStep({
         photosLost: replaced.reduce((sum, k) => sum + k.photosLost, 0),
       }
     })
-  const begin = (names: Record<string, string>) => {
-    void start({ variables: { input: { token, cars: toInput(choices, names) } } })
+  // The server restarted since and has a new code: asked for again here.
+  const asksCode = refusalOf(started.error)?.key === 'backup.codeRequired'
+  const begin = (names: Record<string, string>, typed = code) => {
+    void start({ variables: { input: { token, cars: toInput(choices, names), ...(typed ? { code: typed } : {}) } } })
       .then(({ data }) => data && onStarted(data.startCarRestore))
       .catch(() => undefined) // said under the cards
   }
@@ -576,11 +649,32 @@ function ReviewStep({
         {t('import.plan.mayWait')}
       </Typography>
       {started.error && <ErrorMessage error={started.error} />}
+      {asksCode && (
+        <Form
+          id={codeForm}
+          onSubmit={(e) => {
+            e.preventDefault()
+            const typed = String(new FormData(e.currentTarget).get('code') ?? '').trim()
+            if (!typed) return
+            onCode(typed)
+            if (replacements.length > 0) setConfirming(true)
+            else begin({}, typed)
+          }}
+        >
+          <RestoreCodeField />
+        </Form>
+      )}
       <Stack direction="row" sx={{ gap: 1.5, flexWrap: 'wrap' }}>
         <Button size="large" variant="soft" disabled={started.loading} onClick={onBack}>
           {t('import.plan.back')}
         </Button>
-        <Button size="large" loading={started.loading} onClick={() => (replacements.length > 0 ? setConfirming(true) : begin({}))}>
+        <Button
+          size="large"
+          loading={started.loading}
+          type={asksCode ? 'submit' : 'button'}
+          form={asksCode ? codeForm : undefined}
+          onClick={asksCode ? undefined : () => (replacements.length > 0 ? setConfirming(true) : begin({}))}
+        >
           {t('restore.review.start', { count: cars.length })}
         </Button>
       </Stack>
