@@ -58,7 +58,7 @@ The maintainer runs part of the issue work through coding agents (Claude Code se
 | `approved` / `changes requested` | The verdict of that review on a pull request of the maintainer's own account, which GitHub does not let the account approve: nothing required is left / something required is open. |
 | `good first issue` / `help wanted` | Scoped work that is a good place to start, and work the maintainer would welcome help with. |
 
-Pull requests by people are welcome and are reviewed by the maintainer. The skills and their labels are the maintainer's: leave the labels alone and say on the issue that you are on it. Whether you work with an agent or without one, the pull request is judged the same way.
+Pull requests by people are welcome and are reviewed by the maintainer. The skills and their labels are the maintainer's: leave the labels alone (one of these that somebody else sets is taken off again) and say on the issue that you are on it. Whether you work with an agent or without one, the pull request is judged the same way.
 
 ## Good places to start
 

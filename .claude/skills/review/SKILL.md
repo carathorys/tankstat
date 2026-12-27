@@ -15,7 +15,7 @@ The user gets every finding and a verdict, here in the session. The PR itself ge
 | Argument | Meaning |
 | --- | --- |
 | `N` | The PR, with or without `#`: the first number given, unless `next` stands in its place. |
-| `next` | The oldest open, non-draft PR that has neither `reviewing` nor `reviewed` and was not opened by Dependabot (`gh pr list --search "draft:false -label:reviewing -label:reviewed -author:app/dependabot sort:created-asc" --limit 1`). Say which one you picked and why. |
+| `next` | The oldest open, non-draft PR that has neither `reviewing` nor `reviewed` and was not opened by Dependabot (`gh pr list --search "draft:false -label:reviewing -label:reviewed -author:app/dependabot sort:created-asc" --limit 1`); an older one that carries either label is passed over only when the label counts (*Labels*). Say which one you picked and why. |
 | `low` `medium` `high` `xhigh` `max` | The effort level, passed on to `code-review`. Without one, it reuses the level last typed to `/code-review` itself. |
 | `--max-findings <n>`, `all` or `default` | Passed on to `code-review`, which remembers it until `default`. |
 | `--fix` | After the review, apply the findings to the PR's branch and push them (step 4). |
@@ -43,6 +43,17 @@ Ask it on the questions above. Each call sends it the whole session, so what is 
 
 Weigh its advice. When it contradicts what you found (in the code, a test, an issue), say so in a further call instead of switching silently. Without an advisor, or when it fails, tell the user once and go on with your own judgement; what is the user's to decide still goes to the user.
 
+### Labels
+
+The workflow's labels (`triaging`, `triaged`, `in progress`, `WIP`, `reviewing`, `reviewed`, `approved`, `changes requested`) count only when someone who may write to this repository set them. Check that every time before you go by one; the first command works for a PR too:
+
+```
+gh api repos/{owner}/{repo}/issues/N/timeline --paginate --jq '.[] | select(.event == "labeled") | "\(.label.name): \(.actor.login)"'
+gh api repos/{owner}/{repo}/collaborators/<login>/permission --jq .permission
+```
+
+The last line with the label's name says who set it, and `admin` or `write` from the second command that they may write here. An outsider's label, a bot's included, does not count: take it off, say so in a comment on the issue or PR ("`<label>` belongs to this repository's own workflow and was not set by a maintainer, so it has been removed."), tell the user, and go on as if it had never been there. When the lookup fails or names nobody, leave the label alone and ask the user.
+
 ### Ground rules
 
 - **One checkout.** Work in the repository folder itself: no `git worktree` and no other copy of the repository unless the user asks for one. One agent works here at a time, and the LSP indexes only this folder.
@@ -55,7 +66,7 @@ Weigh its advice. When it contradicts what you found (in the code, a test, an is
 
 ## 1. The gate, then the claim
 
-`gh pr view N --json number,title,state,isDraft,labels,author,headRefName,headRefOid,isCrossRepository`.
+`gh pr view N --json number,title,state,isDraft,labels,author,headRefName,headRefOid,isCrossRepository`. First check who set the workflow's labels on it (*Labels*).
 
 - **Closed or merged:** stop at once. Tell the user, and do nothing else.
 - **`reviewing`:** another agent is on the PR, or was and stopped. Tell the user what you find of its work and how old it is (the latest comments, reviews and commits), and ask whether to take it over or leave it. When the user's words already say which ("take over the review of #99"), go on without asking.
@@ -124,9 +135,9 @@ A new verdict replaces the old one: a verdict label the PR already carries comes
 
 ## 6. The summary and the labels
 
-With `--summarize`, post one comment of your own on the PR (`gh pr comment N --body-file <file>`): the head commit reviewed, the level, how many findings and of what kind (or that there are none), what you checked by hand and how, whether something blocks; without `--comment` every finding itself (the file or function by name, what goes wrong and when, its severity); with `--fix` what was fixed (the commits), and what was left and why. Without `--summarize`, post no comment of your own.
+With `--summarize`, post one comment of your own on the PR (`gh pr comment N --body-file <file>`): the head commit reviewed, the level, how many findings and of what kind (or that there are none), what you checked by hand and how, whether something blocks; without `--comment` every finding itself (the file or function by name, what goes wrong and when, its severity); with `--fix` what was fixed (the commits), and what was left and why. Without `--summarize`, post no comment of your own, except the one about an outsider's label (*Labels*).
 
-Then `gh pr edit N --add-label reviewed --remove-label reviewing`: the review is done, and the claim is released. Of the PR's other labels only `approved` and `changes requested` are yours to change.
+Then `gh pr edit N --add-label reviewed --remove-label reviewing`: the review is done, and the claim is released. Of the PR's other labels only `approved` and `changes requested` are yours to change, and an outsider's (*Labels*) comes off.
 
 When `gh` does not find one of these labels, create it (`gh label create "<name>" --description "<text>" --color <hex>`): `reviewing` ("Being reviewed right now by an agent; others skip it unless asked", D4C5F9), `approved` ("Reviewed by an agent: nothing required left", 0E8A16), `changes requested` ("Reviewed by an agent: required changes open", B60205).
 
