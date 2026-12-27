@@ -1,11 +1,11 @@
 # Contributing
 
-Thank you for considering a contribution. This page says how to get started, what a change needs, and how work is tracked here. The toolchain, the layout and the test layers are described in [Development](docs/development.md); the conventions of the code are in [CLAUDE.md](CLAUDE.md) and [`.claude/rules/`](.claude/rules/), written for coding agents; [AGENTS.md](AGENTS.md) says which parts apply to a contribution, with an agent or without one.
+Thank you for considering a contribution. This page says how to get started, what a change needs, and how work is tracked here. The toolchain, the layout and the test layers are described in [Development](docs/development.md); the conventions of the code are in [AGENTS.md](AGENTS.md) and [`.agents/rules/`](.agents/rules/), written for coding agents; [*Whom you work for*](AGENTS.md#whom-you-work-for) says which parts apply to a contribution, with an agent or without one.
 
 ## Before you start
 
 - **A bug**: open an [issue](https://github.com/carathorys/tankstat/issues/new/choose) with the steps, what you expected, the version (shown in the footer), how the app runs (the Docker image or a published build), the database provider and the sign-in mode. Remove secrets and personal data from logs before pasting them.
-- **A feature or a change of behaviour**: open an issue or a [discussion](https://github.com/carathorys/tankstat/discussions) first, so the scope is agreed before the work. The app deliberately stays a fuel log (see *Scope* in [CLAUDE.md](CLAUDE.md#scope)): not every idea fits, and it is better to hear that before a pull request.
+- **A feature or a change of behaviour**: open an issue or a [discussion](https://github.com/carathorys/tankstat/discussions) first, so the scope is agreed before the work. The app deliberately stays a fuel log (see *Scope* in [AGENTS.md](AGENTS.md#scope)): not every idea fits, and it is better to hear that before a pull request.
 - **A question**: [Discussions](https://github.com/carathorys/tankstat/discussions), under Q&A.
 - **A security problem**: not an issue, see [SECURITY.md](SECURITY.md).
 
@@ -46,7 +46,7 @@ See [Development](docs/development.md) for the layout, running single tests, mig
 
 ## How work is tracked here
 
-The maintainer runs part of the issue work through coding agents (Claude Code sessions, with the skills in [`.claude/skills/`](.claude/skills/)). Their labels are visible in the tracker and mean:
+The maintainer runs part of the issue work through coding agents (Claude Code sessions, with the skills in [`.agents/skills/`](.agents/skills/)). Their labels are visible in the tracker and mean:
 
 | Label | Meaning |
 | --- | --- |
@@ -55,9 +55,10 @@ The maintainer runs part of the issue work through coding agents (Claude Code se
 | `in progress` | Someone is implementing it. Comment on the issue before starting on one of these. |
 | `WIP` | The pull request is a draft and not ready to merge. |
 | `reviewing` / `reviewed` | An agent is reviewing the pull request / has reviewed it. Its findings go to the maintainer and may still be open; they are on the pull request only when posted there, as comments. |
+| `approved` / `changes requested` | The verdict of that review on a pull request of the maintainer's own account, which GitHub does not let the account approve: nothing required is left / something required is open. |
 | `good first issue` / `help wanted` | Scoped work that is a good place to start, and work the maintainer would welcome help with. |
 
-Pull requests by people are welcome and are reviewed by the maintainer. An automated review comment runs on pull requests from branches in this repository only, not on forks: a fork pull request gets the human review, and the maintainer can ask the bot by commenting `@claude` on it. The bot answers only people with write access (yours is not taken up) and can comment on a fork's pull request, never push to its branch. The skills and their labels are the maintainer's: leave the labels alone and say on the issue that you are on it. Whether you work with an agent or without one, the pull request is judged the same way.
+Pull requests by people are welcome and are reviewed by the maintainer. The skills and their labels are the maintainer's: leave the labels alone (one of these that somebody else sets is taken off again) and say on the issue that you are on it. Whether you work with an agent or without one, the pull request is judged the same way.
 
 ## Good places to start
 

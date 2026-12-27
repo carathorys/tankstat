@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        For an open-ended idea, [Discussions](../discussions/categories/ideas) is the better place; an issue is for something concrete enough to plan. Tankstat deliberately stays a fuel log (see *Scope* in [CLAUDE.md](../blob/main/CLAUDE.md#scope)).
+        For an open-ended idea, [Discussions](../discussions/categories/ideas) is the better place; an issue is for something concrete enough to plan. Tankstat deliberately stays a fuel log (see *Scope* in [AGENTS.md](../blob/main/AGENTS.md#scope)).
   - type: textarea
     id: problem
     attributes:

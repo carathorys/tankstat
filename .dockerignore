@@ -21,6 +21,7 @@ coverage
 **/.vs
 .idea
 .vscode
+.agents
 .claude
 tests
 src/frontend/tankstat-react/tests
