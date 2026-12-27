@@ -519,15 +519,15 @@ test('makes figures shorter: each shows what its rows hold, down to two rows, an
 const spentTile = (page: Page) => tile(page, 'thisMonth')
 /**
  * The focus on `target` by the keyboard, so it is focus-visible and its tooltip opens (MUI opens one on a keyboard's focus only). The
- * Shift+Tab lands on the tab stop before it, which may be another figure's arrow: its tooltip opens for that moment and is still fading
- * out when the target's opens, so the target's is the only one once that one is gone.
+ * Shift+Tab lands on the tab stop before it, which may be another figure's arrow, whose tooltip can then still be there beside the
+ * target's: read the target's own through its accessible description (`aria-describedby`, set while its tooltip is open), never through
+ * `getByRole('tooltip')`, which may find both.
  */
 const keyboardFocus = async (page: Page, target: Locator) => {
   await target.focus()
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Tab')
   await expect(target).toBeFocused()
-  await expect(page.locator('.MuiTooltip-popperClose')).toHaveCount(0)
 }
 /**
  * A tooltip opened by the keyboard closed again, and gone before the next one opens: Escape, then the focus off its button, since a figure
@@ -559,7 +559,7 @@ test('fits every figure to two and three rows in English and Hungarian: the labe
   const spentArrow = spentTile(page).locator('[data-kpi="value-row"] > button')
   await expect(spentArrow).toHaveAccessibleName(/\(This month\)$/)
   await keyboardFocus(page, spentArrow)
-  await expect(page.getByRole('tooltip')).toContainText('This month')
+  await expect(spentArrow).toHaveAccessibleDescription(/This month/)
   await closeTooltip(page, spentArrow)
   // Outside Customize the label has the row to itself (no chip, #260): whole, no tab stop, in a desktop column too.
   const consumptionLabel = tile(page, 'consumptionTrend').locator('[data-kpi="label"]')
@@ -572,8 +572,7 @@ test('fits every figure to two and three rows in English and Hungarian: the labe
   const consumptionArrow = tile(page, 'consumptionTrend').locator('[data-kpi="value-row"] > button')
   await expect(consumptionArrow).toHaveAccessibleName(/fuel (than|as) the 10 fill-ups before \(Last 10 fill-ups\)$/)
   await keyboardFocus(page, consumptionArrow)
-  await expect(page.getByRole('tooltip')).toContainText('the 10 fill-ups before')
-  await expect(page.getByRole('tooltip')).toContainText('Last 10 fill-ups')
+  await expect(consumptionArrow).toHaveAccessibleDescription(/the 10 fill-ups before.*Last 10 fill-ups/)
   await closeTooltip(page, consumptionArrow)
   await expect(tile(page, 'costPerDistance').locator('[data-kpi="value-row"] > button')).toHaveAccessibleName(/than the 12 months before \(12 full months\)$/)
   await expect.poll(() => clippedFigures(page)).toEqual([])

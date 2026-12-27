@@ -126,6 +126,22 @@ export async function settled(target: Locator) {
     .toBe(true)
 }
 
+/**
+ * Picks an option of a select by its name and checks the select shows it. The options open in a menu that scales up (MUI's Grow), and on a
+ * busy runner Playwright's own wait for a still target can pass while it still does: in CI the sharing test clicked an option at about
+ * four fifths of its size, far down the list of the shared server's people, the press landed on one person and the release on the
+ * next, and nothing was chosen. So the menu's paper must have reached its end transform first.
+ */
+export async function choose(page: Page, label: string, option: string | RegExp) {
+  const select = page.getByRole('combobox', { name: label })
+  await select.click()
+  const list = page.getByRole('listbox') // the open menu is modal: the only list (named by the label only where the select has one)
+  await expect(list.locator('xpath=..')).toHaveCSS('transform', 'none')
+  await list.getByRole('option', { name: option }).click()
+  await expect(list).toBeHidden()
+  await expect(select).toHaveText(option)
+}
+
 /** Waits until a page has loaded: its heading is there and no loading message is left. */
 export async function pageLoaded(page: Page) {
   await expect(page.getByRole('heading', { level: 1 })).toBeVisible()

@@ -1,6 +1,5 @@
-import { type Page } from '@playwright/test'
 import { expect, test, newContext } from './support/test.ts'
-import { addVehicle, createUser, pageLoaded, signIn, signInAsNewUser, tag } from './support/app.ts'
+import { addVehicle, choose, createUser, pageLoaded, signIn, signInAsNewUser, tag } from './support/app.ts'
 
 // What an administrator does with people: a new user with the one-time link (and the same user created twice at once), disabling someone, a grant on someone else's data, and
 // the list of every vehicle. The administrator is the shared server's first one; the people are the test's own.
@@ -79,12 +78,6 @@ test('disables a user, who can no longer sign in', async ({ page, browser }) => 
     await theirs.close()
   }
 })
-
-/** Picks an option of a select by its visible name (the options open in a list of their own). */
-async function choose(page: Page, label: string, option: string) {
-  await page.getByRole('combobox', { name: label }).click()
-  await page.getByRole('option', { name: option }).click()
-}
 
 test("grants a user view access to another user's data", async ({ page, browser }) => {
   // The owner and their vehicle.
