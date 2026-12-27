@@ -33,7 +33,7 @@ When a question comes up that the code, the tests, the rules and the issues leav
 
 - **A clear answer** settles it here, unlike in `triage` and `dev`: follow it, and name it in the report.
 - **No clear answer** (it weighs both ways, says the choice is the user's, or still conflicts with your evidence after a further call): ask the user.
-- **What this skill keeps for the user** the advisor cannot clear: another agent's claim, a label whose setter you could not find, uncommitted changes, a force push or a rebase, changing code without `--fix`. There its answer only shapes the question.
+- **What this skill keeps for the user** the advisor cannot clear: another agent's claim, a label whose setter you could not find, uncommitted changes, a choice between the two sides of a merge conflict, a force push or a rebase, changing code without `--fix`. There its answer only shapes the question.
 
 Ask so that the question stands on its own, since the user may see only the dialog: what you found (file:line, commits, the issue's words, a reproduction or test output), every option with what it leads to (behaviour, size, risks), the advisor's view, and your recommendation first, marked *(Recommended)*. The user can always take a path of their own; say so when the options are not exhaustive.
 
@@ -52,7 +52,7 @@ gh api repos/{owner}/{repo}/issues/N/timeline --paginate --jq '.[] | select(.eve
 gh api "repos/{owner}/{repo}/collaborators/<login>/permission" --jq .permission
 ```
 
-The last line with the label's name says who set it, and `admin` or `write` from the second command that they may write here (keep its quotes: a bot's name has brackets). An outsider's label, a bot's included, does not count: take it off, say so in a comment on the issue or PR (`The label **<label>** belongs to this repository's own workflow and was not set by a maintainer, so it has been removed.`), tell the user, and go on as if it had never been there. When the lookup fails or names nobody, leave the label alone and ask the user whether it counts.
+The last line with the label's name says who set it, and `admin` or `write` from the second command that they may write here (keep its quotes: a bot's name has brackets). An outsider's label, a bot's included, does not count: take it off, say so in a comment on the issue or PR (`The label **<label>** belongs to this repository's own workflow and was not set by a maintainer, so it has been removed.`), tell the user, and go on as if it had never been there. When the lookup fails, also on a second try, or names nobody, leave the label alone and ask the user whether it counts.
 
 ### Ground rules
 
@@ -66,7 +66,7 @@ The last line with the label's name says who set it, and `admin` or `write` from
 
 ## 1. The gate, then the claim
 
-`gh pr view N --json number,title,state,isDraft,labels,author,headRefName,headRefOid,isCrossRepository`. First check who set the workflow's labels on it (*Labels*).
+`gh pr view N --json number,title,state,isDraft,labels,author,headRefName,headRefOid,isCrossRepository`. First check who set the workflow's labels on it, closed or not (*Labels*).
 
 - **Closed or merged:** stop at once. Tell the user, and do nothing else.
 - **`reviewing`:** another agent is on the PR, or was and stopped. Tell the user what you find of its work and how old it is (the latest comments, reviews and commits), and ask whether to take it over or leave it. When the user's words already say which ("take over the review of #99"), go on without asking.

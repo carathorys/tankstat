@@ -1,6 +1,6 @@
 ---
 name: triage
-description: Triages a GitHub issue of this repository without fixing it. Claims the issue, reproduces it, finds the cause, puts every open decision to the user (a UI question with a clickable mockup, a process question with diagrams) and posts a short plan on the issue that another agent can implement. Use when asked to triage, analyse or investigate an issue (`/triage 80`, "triage the next untriaged issue"). Never implements the fix.
+description: Triages a GitHub issue of this repository without fixing it. Claims the issue, reproduces it, finds the cause, puts every open decision to the user (a UI question with a clickable mockup, a process question with diagrams) and posts a short plan on the issue that another agent can implement. Use when asked to triage, analyse or investigate an issue (`/triage 80`, "triage the next untriaged issue"), or whether an earlier plan still holds ("has #80 drifted since its triage?"). Never implements the fix.
 argument-hint: "[<issue number> | next] [base branch]"
 ---
 
@@ -8,13 +8,13 @@ argument-hint: "[<issue number> | next] [base branch]"
 
 A triage ends with a comment on the issue, the handoff: what happens, why, and a plan that anyone, human or agent, can build from without working it out again. What the fix needs goes there, and only that: `dev` starts from the issue alone, and refuses one that is not `triaged`.
 
-The argument is an issue number, or `next`: the oldest open issue without a `triaged` or `triaging` that counts (*Labels*). `gh issue list --search "sort:created-asc" --limit 100 --json number,title,labels` lists them, oldest first. Say which one you picked and why. What follows may name the branch to start from (step 1).
+The argument is an issue number, or `next`: the oldest open issue without a `triaged`, `triaging` or `in progress` that counts (*Labels*). `gh issue list --search "sort:created-asc" --limit 100 --json number,title,labels` lists them, oldest first. Say which one you picked and why. What follows may name the branch to start from (step 1).
 
 ## Throughout
 
 ### Questions and decisions
 
-A decision point is any place where the fix could go more than one reasonable way and the code, AGENTS.md, the rules and the issue do not settle it. Examples: what the app should do (a behaviour, a wording, a default), which reading of a vague issue is meant, what is in scope and what becomes an issue of its own, a trade-off the user would notice (a migration, a setting, a breaking change). Ask the advisor first, then the user: the decision is the user's, not yours and not the advisor's. Technical choices that the code's conventions already make (where a helper lives, which test layer) are no decision points; follow the conventions and say so in the plan.
+A decision point is any place where the fix could go more than one reasonable way and the code, AGENTS.md, the rules and the issue do not settle it. Examples: what the app should do (a behaviour, a wording, a default), which reading of a vague issue is meant, what is in scope and what becomes an issue of its own, a trade-off the user would notice (a migration, a setting, a breaking change). Ask the advisor first, then the user: the decision is the user's, not yours and not the advisor's. Technical choices that the code's conventions already make (where a helper lives, which test layer) are no decision points: follow the conventions.
 
 Ask so that the question stands on its own, since the user may see only the dialog: what you found (file:line, commits, the issue's words, a reproduction or test output), every option with what it leads to (behaviour, size, risks), the advisor's view, and your recommendation first, marked *(Recommended)*. The user can always take a path of their own; say so when the options are not exhaustive.
 
@@ -28,7 +28,7 @@ Until then the triage is not finished: the issue keeps `triaging` and gets neith
 
 ### The advisor
 
-Ask it once you have the facts and the cause, before the plan; before a question goes to the user, except those of step 1; when a reproduction does something you did not expect or you are stuck; and before you post the handoff. Each call sends it the whole session, so what the code, the rules or the issue already settle needs none.
+Ask it once you have the facts and the cause, before the plan; before a question goes to the user, unless only they can answer it (the branch to start from, another agent's claim, a label, uncommitted changes); when a reproduction does something you did not expect or you are stuck; and before you post the handoff. Each call sends it the whole session, so what the code, the rules or the issue already settle needs none.
 
 Weigh its advice. When it contradicts what you found (in the code, a test, an issue), say so in a further call instead of switching silently. Without an advisor, or when it fails, tell the user once and go on with your own judgement; what is the user's to decide still goes to the user.
 
@@ -41,7 +41,7 @@ gh api repos/{owner}/{repo}/issues/N/timeline --paginate --jq '.[] | select(.eve
 gh api "repos/{owner}/{repo}/collaborators/<login>/permission" --jq .permission
 ```
 
-The last line with the label's name says who set it, and `admin` or `write` from the second command that they may write here (keep its quotes: a bot's name has brackets). An outsider's label, a bot's included, does not count: take it off, say so in a comment on the issue or PR (`The label **<label>** belongs to this repository's own workflow and was not set by a maintainer, so it has been removed.`), tell the user, and go on as if it had never been there. When the lookup fails or names nobody, leave the label alone and ask the user whether it counts.
+The last line with the label's name says who set it, and `admin` or `write` from the second command that they may write here (keep its quotes: a bot's name has brackets). An outsider's label, a bot's included, does not count: take it off, say so in a comment on the issue or PR (`The label **<label>** belongs to this repository's own workflow and was not set by a maintainer, so it has been removed.`), tell the user, and go on as if it had never been there. When the lookup fails, also on a second try, or names nobody, leave the label alone and ask the user whether it counts.
 
 ### Ground rules
 
@@ -56,15 +56,15 @@ The last line with the label's name says who set it, and `admin` or `write` from
 
 ## 1. The gate, the branch, the claim
 
-`gh issue view N --json number,title,state,labels,body,comments` (outside a terminal, `--comments` prints the comments without the issue's own text). First check who set the workflow's labels on it (*Labels*).
+`gh issue view N --json number,title,state,labels,body,comments` (outside a terminal, `--comments` prints the comments without the issue's own text). First check who set the workflow's labels on it, closed or not (*Labels*).
 
 - **Closed:** stop at once. Tell the user, and do nothing else.
 - **`triaging`:** another agent is on the issue, or was and stopped. Tell the user what you find of its work and how old it is (the latest comments, `gh issue view N --comments`), and ask whether to take it over or leave it.
-- **`triaged`,** with or without `in progress`: it has a handoff already, and `dev` may be building from it. Tell the user, and ask whether to check the handoff against its base branch as it is now (for an older handoff, the branch it was checked against), to triage the issue again, or to leave it. A check needs no claim: it leaves the labels alone and ends with a short comment (what no longer holds, or that all of it still does).
+- **`triaged` or `in progress`:** as a rule it has a handoff already, and `dev` may be building from it. Tell the user, and ask whether to check the handoff against its base branch as it is now (an older one against the branch in its *Checked against*), to triage the issue again, or to leave it. A check needs no claim: it leaves the labels alone and ends with a short comment (what no longer holds, or that all of it still does).
 
 When the user's words already say which ("take over #80", "has #80 drifted since its triage?"), go on without asking.
 
-**The branch to start from** (the base) comes from the user's words, otherwise from the issue: the *Base branch* line of its handoff, or else its text. A PR's number, also in "builds on #352", stands for that PR's branch. When neither names one, or the one named is gone from the remote (`git fetch origin <base>` fails; `gh pr list --state all --head <base>` says what became of it), ask the user before anything else, the claim included, and together with any question from the gate: the latest `main`, the branch of an open PR that the issue builds on (`gh pr list`), or another they name. Never assume one, not even `main`. When the user's words and the issue differ, the user's words win; say so. An older handoff's *Checked against* only says what was read, not where to start.
+**The branch to start from** (the base) comes from the user's words, otherwise from the issue: the *Base branch* line of its handoff, or else its text. A PR's number, also in "builds on #352", stands for that PR's branch. When neither names one, when the one named is gone from the remote (`git fetch origin <base>` fails; `gh pr list --state all --head <base>` says what became of it), or when the handoff waits for a merge that has not happened, ask the user before anything else, the claim included, and together with any question from the gate: the latest `main`, the branch of an open PR that the issue builds on (`gh pr list`), or another they name. Never assume one, not even `main`. When the user's words and the issue differ, the user's words win; say so. An older handoff's *Checked against* only says what was read, not where to start.
 
 Claim it as soon as the gate passes and the branch is settled, before any analysis, so that no other agent starts on it meanwhile: `gh issue edit N --add-label triaging` (with `--remove-label triaged` on a new triage, or `dev` could start from the old handoff). The label stays on while a question waits, and comes off when `triaged` goes on (step 8). If you give the triage up, take it off and say so on the issue.
 
@@ -100,7 +100,7 @@ A separate bug found on the way is not fixed here. File it first, so that the ha
 
 The handoff is a comment on the issue (`gh issue comment N --body-file <file>`). After a new triage its first line says that it replaces the earlier one. It holds, in this order and each as short as it can be (*Simple records*), a point with nothing in it left out:
 
-1. **Base branch:** its name and the commit it was checked at (`git rev-parse --short origin/<base>`), what has to be merged first, if anything, and the number of PRs when the plan takes more than one;
+1. **Base branch:** its name and the commit it was checked at (`git rev-parse --short origin/<base>`), what has to be merged into it before the work can start, if anything, and the number of PRs when the plan takes more than one;
 2. the problem and its cause, in one paragraph;
 3. the facts the plan rests on, with how each is known: what you ran and what came out, what you only read, what was not tried;
 4. the decisions, numbered: each question and what the user chose, in their words where they added any. Say that it was the user's choice: `dev` follows it and never reopens it. The settled UI and the settled process belong here, written so that the page is not needed, with its link for reference if it has one ([what each holds](references/mockups-and-diagrams.md#what-to-write-down));
