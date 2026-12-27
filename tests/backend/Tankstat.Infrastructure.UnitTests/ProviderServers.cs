@@ -4,7 +4,7 @@ namespace Tankstat.Infrastructure.UnitTests;
 
 /// <summary>
 /// The real database servers a provider's tests run on, the one place that reads them from the environment: a connection string per
-/// provider, <c>{db}</c> standing for a database name that is made for the test and dropped after it:
+/// provider, <c>{db}</c> standing for the name of a new database each test makes (on a throwaway server: databases can stay behind):
 /// <code>
 /// TANKSTAT_TEST_POSTGRESQL="Host=localhost;Port=55432;Database={db};Username=postgres;Password=secret"
 /// TANKSTAT_TEST_SQLSERVER="Server=localhost,51433;Database={db};User Id=sa;Password=...;TrustServerCertificate=True;Encrypt=False"
