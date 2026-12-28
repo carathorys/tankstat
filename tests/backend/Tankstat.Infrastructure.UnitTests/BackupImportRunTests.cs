@@ -76,11 +76,7 @@ public sealed partial class BackupImportRunTests(ITestOutputHelper output) : IAs
         };
         if (provider != "Sqlite")
         {
-            if (Environment.GetEnvironmentVariable($"TANKSTAT_TEST_{provider.ToUpperInvariant()}") is not { Length: > 0 } template)
-            {
-                output.WriteLine($"{provider}: not run, TANKSTAT_TEST_{provider.ToUpperInvariant()} is not set.");
-                return null;
-            }
+            if (ProviderServers.Template(provider, output) is not { } template) return null;
             settings["Database:Provider"] = provider;
             settings["Database:ConnectionString"] = template.Replace("{db}", $"tankstat_imp_{Guid.NewGuid():N}"[..40]);
         }

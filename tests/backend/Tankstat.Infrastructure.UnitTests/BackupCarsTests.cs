@@ -62,11 +62,7 @@ public sealed class BackupCarsTests(ITestOutputHelper output) : IAsyncDisposable
         var connection = $"Data Source={Path.Combine(_root, name, "tankstat.db")}";
         if (provider != "Sqlite")
         {
-            if (Environment.GetEnvironmentVariable($"TANKSTAT_TEST_{provider.ToUpperInvariant()}") is not { Length: > 0 } template)
-            {
-                output.WriteLine($"{provider}: not run, TANKSTAT_TEST_{provider.ToUpperInvariant()} is not set.");
-                return null;
-            }
+            if (ProviderServers.Template(provider, output) is not { } template) return null;
             connection = template.Replace("{db}", $"tankstat_reader_{Guid.NewGuid():N}"[..40]);
             _servers.Add((provider, connection));
         }

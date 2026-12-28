@@ -10,16 +10,10 @@ using Xunit.Abstractions;
 namespace Tankstat.Infrastructure.UnitTests;
 
 /// <summary>
-/// The dump and the load against real database servers, which CI does not have: a backup of one database is loaded into another (of the
+/// The dump and the load against real database servers (CI's <c>providers</c> job): a backup of one database is loaded into another (of the
 /// same provider, or of SQLite and back) and comes out of that one's backup the same. This is what found a SQL Server that refuses
 /// snapshots by default and migrations that carry another timestamp on
-/// every provider. A provider runs when a connection string for it is in the environment, <c>{db}</c> standing for a database name that
-/// is made for the test and dropped after it:
-/// <code>
-/// TANKSTAT_TEST_POSTGRESQL="Host=localhost;Port=55432;Database={db};Username=postgres;Password=secret"
-/// TANKSTAT_TEST_SQLSERVER="Server=localhost,51433;Database={db};User Id=sa;Password=...;TrustServerCertificate=True;Encrypt=False"
-/// </code>
-/// Without it a provider's tests pass and say so (docs/development.md has the docker lines).
+/// every provider. A provider runs when the environment names a server for it (<see cref="ProviderServers"/>).
 /// </summary>
 public sealed class ProviderRoundTripTests(ITestOutputHelper output) : IDisposable
 {
@@ -28,8 +22,6 @@ public sealed class ProviderRoundTripTests(ITestOutputHelper output) : IDisposab
     private readonly List<TestDatabase> _servers = [];
 
     public static TheoryData<string> Servers => new("PostgreSql", "SqlServer");
-
-    private static string? Template(string provider) => Environment.GetEnvironmentVariable($"TANKSTAT_TEST_{provider.ToUpperInvariant()}");
 
     public void Dispose()
     {
@@ -53,7 +45,7 @@ public sealed class ProviderRoundTripTests(ITestOutputHelper output) : IDisposab
         if (provider != "Sqlite")
         {
             settings["Database:Provider"] = provider;
-            settings["Database:ConnectionString"] = Template(provider)!.Replace("{db}", $"tankstat_{name}_{Guid.NewGuid():N}"[..40]);
+            settings["Database:ConnectionString"] = ProviderServers.Template(provider, output)!.Replace("{db}", $"tankstat_{name}_{Guid.NewGuid():N}"[..40]);
         }
         var database = new TestDatabase(settings);
         if (provider != "Sqlite") _servers.Add(database);
@@ -92,7 +84,7 @@ public sealed class ProviderRoundTripTests(ITestOutputHelper output) : IDisposab
     [MemberData(nameof(Servers))]
     public async Task ABackupOfAServerDatabase_LoadsIntoAnother_AndComesOutOfItsBackupLineForLine(string provider)
     {
-        if (Template(provider) is null) { output.WriteLine($"Skipped: TANKSTAT_TEST_{provider.ToUpperInvariant()} is not set."); return; }
+        if (ProviderServers.Template(provider, output) is null) return;
         var (a, aTables) = await SeededBackup(provider, "a");
 
         var (b, bTables) = await LoadedAndBackedUp(provider, "b", a, aTables);
@@ -106,7 +98,7 @@ public sealed class ProviderRoundTripTests(ITestOutputHelper output) : IDisposab
     [MemberData(nameof(Servers))]
     public async Task ABackupMovesFromSqliteToAServer_AndBack_WithTheSameValues(string provider)
     {
-        if (Template(provider) is null) { output.WriteLine($"Skipped: TANKSTAT_TEST_{provider.ToUpperInvariant()} is not set."); return; }
+        if (ProviderServers.Template(provider, output) is null) return;
         var (fromSqlite, fromTables) = await SeededBackup("Sqlite", "a");
 
         var (onServer, serverTables) = await LoadedAndBackedUp(provider, "b", fromSqlite, fromTables);
