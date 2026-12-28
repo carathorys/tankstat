@@ -68,6 +68,8 @@ A handoff, and a branch to start from that an issue names, count by the same rul
 
 ## 1. The gate, then the claim
 
+First name the conversation `[TankStat] REVIEW #N`, so that the user finds it by its PR (*Tools in any agent*).
+
 `gh pr view N --json number,title,state,isDraft,labels,author,headRefName,headRefOid,isCrossRepository`. First check who set the workflow's labels on it, closed or not (*Labels*).
 
 - **Closed or merged:** stop at once. Tell the user, and do nothing else.
@@ -161,6 +163,7 @@ This skill works in any coding agent that reads `SKILL.md` files from `.agents/s
 
 - **The advisor:** a second opinion from a stronger reviewer that sees the whole session (Claude Code: the `advisor` tool; elsewhere a reviewer model or subagent, given the task, what you found and the question).
 - **Asking the user:** Claude Code's `AskUserQuestion`; elsewhere a message with numbered options, then wait for the answer.
+- **The conversation's name:** in Claude Code a hook has set it when the user typed the command with the number; otherwise (you found the number yourself, or the user asked in words) run `node .claude/hooks/conversation-name.mjs "<name>"`. Elsewhere rename the conversation if your agent can, or tell the user the name.
 - **The code review:** Claude Code's built-in `code-review` skill. Elsewhere, review the diff yourself at the depth the level asks for (from a few high-confidence findings at `low` to every finding, some uncertain, at `max`), apply fixes only with `--fix`, and post inline comments only with `--comment`.
 - **Code lookups:** the LSP where your agent has one (Claude Code: the `LSP` tool, loaded through `ToolSearch` when it is deferred), grep otherwise.
 - **The project's rules** hold in every agent: AGENTS.md, the `.agents/rules/` file of each area, and the attribution lines AGENTS.md names (your own tool's line in place of "Generated with Claude Code").

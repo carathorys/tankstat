@@ -22,6 +22,7 @@ Everything outside this section holds for every change.
 - **Issue workflow:** goes through the three [Agent Skills](https://agentskills.io), their labels included: `/triage N` plans an issue and never fixes it, `/dev N` implements a `triaged` one, `/review N` reviews a PR. The labels `triaging`, `in progress` and `reviewing` are claims: another agent is at work there. The steps are in each `SKILL.md`, not here. The rules all three share are worded alike in each, so change such a rule in all three.
 - **One agent works at a time, in the main checkout** (the repository folder itself), for every task including `/triage`: no git worktree unless the user asks for one, also because the LSP indexes only the main checkout.
 - **Tests:** run only those a change affects, none for a Markdown-only change except `docs/photo-reading.md`. CI runs the rest.
+- **Conversation names:** `[TankStat] DEV #N` (or `TRIAGE`, `REVIEW`) for the skills, `[TankStat]` and the topic in a few words for other work. When a task starts, rename the conversation if your agent can, otherwise tell the user the name.
 - **Simple records:** what goes on GitHub (a comment, an issue, a pull request's description) is short and holds only the facts that matter. Line references and descriptions of how the code looks today go in only when the user asks for them.
 - **Pull request descriptions** never carry the link to the agent's session (no `https://claude.ai/code/session_...` line); the "Generated with Claude Code" line, or your own tool's, stays. Commits keep the trailers your tool adds.
 
